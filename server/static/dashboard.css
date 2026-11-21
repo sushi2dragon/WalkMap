@@ -16,7 +16,7 @@ nav ul { padding: 0; margin: 0; list-style: none; display: grid; gap: .5rem; }
 nav button { width: 100%; text-align: left; }
 button, input { font: inherit; border: 1px solid #9bb3ae; border-radius: 6px; padding: .45rem .65rem; }
 button { background: #e7f3ef; color: #17423a; cursor: pointer; }
-button[aria-current="true"] { color: white; background: #17665b; }
+button[aria-current="true"], button[aria-pressed="true"] { color: white; background: #17665b; }
 button:disabled { cursor: default; opacity: .5; }
 input:focus-visible, button:focus-visible, summary:focus-visible { outline: 3px solid #318a7f; outline-offset: 2px; }
 form, .actions { display: flex; flex-wrap: wrap; align-items: end; gap: .65rem; margin-bottom: .7rem; }

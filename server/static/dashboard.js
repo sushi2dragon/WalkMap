@@ -4,6 +4,7 @@ const byId = (id) => document.getElementById(id);
 const api = "/api/sessions";
 const state = {
   token: "", session: "", cloud: [], cloudCount: -1,
+  cleanCloud: [], useCleanCloud: false, truncatedCloud: false, cleanRequest: 0,
   angle: Math.PI / 5, page: 0, nextPage: 0, pages: [],
   busy: false, pending: false,
 };
@@ -32,13 +33,19 @@ function setSession(id) {
   state.session = id;
   state.cloud = [];
   state.cloudCount = -1;
+  state.cleanCloud = [];
+  state.useCleanCloud = false;
+  state.truncatedCloud = false;
+  state.cleanRequest += 1;
   state.page = 0;
   state.nextPage = 0;
   state.pages = [];
   byId("match").textContent = "";
+  byId("cleanup-status").textContent = "";
   byId("details").hidden = true;
   byId("reference").reset();
   byId("locate").reset();
+  showCloud();
 }
 
 function nameOf(session) {
@@ -128,11 +135,12 @@ function draw() {
   const canvas = byId("cloud");
   const ctx = canvas.getContext("2d");
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  if (!state.cloud.length) return;
+  const points = state.useCleanCloud ? state.cleanCloud : state.cloud;
+  if (!points.length) return;
   const cosine = Math.cos(state.angle);
   const sine = Math.sin(state.angle);
   let left = Infinity, right = -Infinity, bottom = Infinity, top = -Infinity;
-  const projected = state.cloud.map(([x, y, z, confidence]) => {
+  const projected = points.map(([x, y, z, confidence]) => {
     const horizontal = x * cosine - z * sine;
     const vertical = y * 0.86 + (x * sine + z * cosine) * 0.51;
     left = Math.min(left, horizontal);
@@ -148,6 +156,16 @@ function draw() {
     ctx.fillRect(canvas.width / 2 + (x - (right + left) / 2) * scale,
       canvas.height / 2 - (y - (bottom + top) / 2) * scale, 2, 2);
   }
+}
+
+function showCloud() {
+  byId("cloud-raw").setAttribute("aria-pressed", String(!state.useCleanCloud));
+  byId("cleanup-preview").setAttribute("aria-pressed", String(state.useCleanCloud));
+  byId("sample").textContent = state.useCleanCloud
+    ? state.cleanCloud.length.toLocaleString() + " cleaned fused voxels shown."
+    : state.cloud.length.toLocaleString() + " fused voxels shown"
+      + (state.truncatedCloud ? " from the X–Y–Z ordered preview. PLY contains every fused voxel." : ".");
+  draw();
 }
 
 async function refresh() {
@@ -180,9 +198,8 @@ async function refresh() {
       if (id !== state.session || token !== state.token) return;
       state.cloud = data.points;
       state.cloudCount = data.measured_points;
-      draw();
-      byId("sample").textContent = data.points.length.toLocaleString() + " fused voxels shown"
-        + (data.truncated ? " from the X–Y–Z ordered preview. PLY contains every fused voxel." : ".");
+      state.truncatedCloud = data.truncated;
+      showCloud();
     }
   } catch (error) {
     if (token === state.token) {
@@ -265,6 +282,39 @@ byId("locate").addEventListener("submit", async (event) => {
   }
 });
 
+byId("cloud-raw").addEventListener("click", () => {
+  state.cleanRequest += 1;
+  state.useCleanCloud = false;
+  showCloud();
+});
+
+byId("cleanup-preview").addEventListener("click", async (event) => {
+  const button = event.currentTarget;
+  const id = state.session;
+  const token = state.token;
+  const generation = ++state.cleanRequest;
+  button.disabled = true;
+  try {
+    const result = await (await request(api + "/" + id + "/cleanup?include_points=true", {}, token)).json();
+    if (state.session !== id || state.token !== token || generation !== state.cleanRequest) return;
+    state.cleanCloud = result.filtered_points;
+    state.useCleanCloud = true;
+    showCloud();
+    const { confidence, radius_metres, min_neighbors } = result.parameters;
+    byId("cleanup-status").textContent = "Cleanup retained " + result.retained_points.toLocaleString()
+      + " of " + result.input_points.toLocaleString() + " fused points. Removed "
+      + result.removed_low_confidence.toLocaleString() + " below confidence " + confidence
+      + " and " + result.removed_isolated.toLocaleString() + " with fewer than "
+      + min_neighbors + " other points within " + radius_metres + " m.";
+  } catch (error) {
+    if (state.session === id && state.token === token && generation === state.cleanRequest) {
+      byId("cleanup-status").textContent = error.message;
+    }
+  } finally {
+    button.disabled = false;
+  }
+});
+
 for (const button of document.querySelectorAll("[data-export]")) {
   button.addEventListener("click", async () => {
     const id = state.session;
@@ -274,7 +324,8 @@ for (const button of document.querySelectorAll("[data-export]")) {
       const response = await request(api + "/" + id + "/export?format=" + format);
       const url = URL.createObjectURL(await response.blob());
       const link = document.createElement("a");
-      link.download = "walkmap-" + id + "." + format;
+      const suffix = format.startsWith("cleaned_") ? "-cleaned." + format.slice(8) : "." + format;
+      link.download = "walkmap-" + id + suffix;
       link.href = url;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);

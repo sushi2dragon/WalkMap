@@ -156,14 +156,15 @@ class Store:
             if not db.execute("UPDATE sessions SET finished = 1 WHERE id = ?", (session_id,)).rowcount:
                 raise HTTPException(404, "Unknown capture session")
 
-    def points(self, session_id, limit):
+    def points(self, session_id, limit, *, include_cells=False):
         with self.connection() as db:
             session = self.session(db, session_id)
             points = db.execute("""
-                SELECT x / hits, y / hits, z / hits, confidence / hits FROM voxels
+                SELECT x / hits, y / hits, z / hits, confidence / hits, i, j, k FROM voxels
                 WHERE session_id = ? ORDER BY i, j, k LIMIT ?
             """, (session_id, limit)).fetchall()
-        return [tuple(point) for point in points], session["measured_points"]
+        length = 7 if include_cells else 4
+        return [tuple(point)[:length] for point in points], session["measured_points"]
 
     def ply(self, session_id):
         with self.connection() as db:
