@@ -23,6 +23,26 @@ An isolated headless Chrome session connected to the real receiver and verified 
 
 The initial phone screenshot revealed a password field transformation reset and ambiguous dropped-Wi-Fi label. The corrected APK reports the token field as password-protected in the actual accessibility hierarchy and displays separate captured and dropped observation counts. The local token was rotated before the next test. Screenshots stay ignored and private.
 
+## Actual visual capture and depth diagnosis
+
+The first visual run finalized 163 packets, 770 measured sparse points and 492 fused points. It confirmed ARCore tracking and runtime depth support, but the app's depth-confidence timestamp equality guard blocked usable mismatched pairs. The exported real PLY parsed successfully; its extreme sparse outliers made it unsuitable as a building model.
+
+Google's raw-depth API pairs depth and confidence from the same Frame without requiring image timestamp equality. After removing that undocumented restriction and adding diagnostics, a real A17 pair with differing image timestamps yielded 518 confidence-filtered depth points. This supplies a concrete counterexample to the prior guard. Some equal-timestamp pairs initially had no qualifying confidence, so capture conditions also matter.
+
+The second visual run confirmed finish with 153 acknowledged packets, zero pending and zero dropped batches. It contained 43 depth packets, 106 sparse packets and four sensor-only packets, with 17,131 measured points (16,971 depth and 160 sparse), 7,120 fused voxels and 52 Wi-Fi observations. Real PLY, coarse OBJ and exploratory SVG are saved under ignored exports/latest-depth.*. The PLY vertex count and finite four-column values were parsed. These files contain the user's measured surroundings and are not in GitHub.
+
+A scout read the actual PLY and packet records: depth ranges from the paired camera were 0.21–4.03 m (median 2.40, p95 2.96, p99 3.42), median confidence 0.431. Two sparse features at roughly 20 and 96 m caused the extreme fused-cloud bounds; 7,118 of 7,120 voxels lay within 5 m of origin. These observations support local surface fragments, not a complete room model or architectural floor plan. Capture coverage, independent scale accuracy and loop closure remain unmeasured.
+
+The production anchor transform has a local Java test with rotation and translation under a simulated ARCore world rebase. Removing the inverse caused the expected coordinate assertion failure; restoring it passed. Hosted CI built the Android APK and passed receiver tests. An initial hosted failure was structural: sdkmanager was not in PATH. The workflow now uses the explicit SDK command path and both jobs passed.
+
+## Conservative cleanup of the actual scan
+
+Default cleanup requires confidence at least 0.4 and at least two other confidence-eligible points within 0.15 m. It retains original coordinate/confidence tuples, never invents surface samples, and leaves raw packets and ordinary exports untouched. All bounds and counts are visible. Confidence from sparse and depth sources has different semantics; this is selective exploratory filtering, not probabilistic error certification.
+
+Actual result: 7,120 fused points → 3,572 retained; 3,517 rejected by confidence and 31 by isolation. Parent independently reproduced counts and asserted the retained set is an exact subset. Cleaned bounds are x [-1.65,2.82], y [-1.13,1.53], z [-2.87,0.22] metres in the capture anchor coordinate system. The 20 m and 96 m isolated sparse outliers no longer control the view. This is a local scan fragment; bounds are not room dimensions.
+
+Independent critics compared spatial-grid results with brute-force neighbors on random and boundary fixtures; confidence/isolation sabotage made tests fail. A targeted diagonal-neighbor regression ensures nearby grid cells alone do not qualify without Euclidean distance. Browser QA on a read-only backup of the finished actual session verified Raw/Cleaned toggling, preview/download count agreement and exact raw-row retention. The final canvas-only screenshot in exports/point-cloud-preview.png shows the cleaned actual data, not synthetic geometry. Preview/export while a capture is active are separate live snapshots; finish first for stable comparisons.
+
 ## Limits still requiring experiments
 
 No measured-room reconstruction accuracy, repeat-visit localisation, navigation accuracy, multi-floor map, textured architectural mesh or arbitrary-building coverage is verified. Radio matching needs independently surveyed references and held-out observations; replaying calibration data is not an accuracy test. A retained anchor helps maintain coordinates within one visual session but does not supply global bundle adjustment or building-scale loop closure.

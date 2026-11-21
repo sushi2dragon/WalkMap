@@ -8,8 +8,9 @@ Radio-first indoor survey on an Android phone, with explicit visual SLAM fallbac
 - Authenticated phone-to-PC upload over USB, with trusted local Wi-Fi as an optional development transport. Visible acknowledgement, pending and dropped-data counters. SQLite persists accepted packets transactionally and makes exact retries idempotent.
 - Local dashboard lists captures, sensor/radio counts and device capabilities. Exploratory Wi-Fi matching uses operator-surveyed reference coordinates in the same capture session and abstains on stale, weak or ambiguous matches.
 - Explicit camera mode captures ARCore sparse/depth points where supported, relative to a retained Y-up anchor. Server voxel fusion exports measured PLY, a coarse occupied-voxel OBJ and an exploratory X-Z projection SVG. These are not fitted architectural walls or a textured game interior.
+- Optional cleanup removes low-confidence and spatially isolated points without changing their coordinates or overwriting the original. The dashboard can switch between Raw and Cleaned views and export a filtered PLY or cleaned coarse voxel OBJ. Filter thresholds are visible and adjustable; they are not calibrated accuracy guarantees.
 
-Actual A17 5G USB radio testing received 5,877 sensor samples and 10 Wi-Fi observations with zero dropped batches in a clean VPN-off run. See [verification evidence](planning/VERIFICATION.md) for restart tests and remaining proof boundaries.
+Actual A17 5G USB radio testing received 5,877 sensor samples and 10 Wi-Fi observations with zero dropped batches in a clean VPN-off run. A subsequent visual scan received 17,131 measured points, fused into 7,120 voxels; conservative cleanup retained 3,572 points. See [verification evidence](planning/VERIFICATION.md) for restart tests and remaining proof boundaries.
 
 ## Run on this laptop
 
