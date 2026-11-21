@@ -5,6 +5,7 @@ import android.opengl.GLES11Ext;
 import android.opengl.GLES20;
 import android.opengl.GLSurfaceView;
 import android.os.SystemClock;
+import android.util.Log;
 
 import com.google.ar.core.Anchor;
 import com.google.ar.core.CameraIntrinsics;
@@ -40,6 +41,12 @@ final class VisualCapture implements GLSurfaceView.Renderer {
     private int program;
     private long lastSampleMs = -1000;
     private long lastDepthTimestamp = -1;
+    private String depthStatus = "Depth waiting";
+    private int unavailableDepth;
+    private int repeatedDepth;
+    private int dimensionMismatches;
+    private int timestampMismatches;
+    private int emptyDepth;
     private Anchor origin;
     volatile String status = "Starting camera";
     volatile boolean failed;
@@ -191,7 +198,13 @@ final class VisualCapture implements GLSurfaceView.Renderer {
             } else {
                 putSourceTimestamp(payload, "pointcloud_timestamp_ns", readSparse(frame, worldToOrigin, points));
                 status = "Tracking · " + points.length() + " sparse points"
-                        + (depthSupported ? " · waiting for fresh depth" : " · depth unavailable");
+                        + (depthSupported ? "" : " · depth unavailable");
+            }
+            if (depthSupported) {
+                status += "\n" + depthStatus + "\nDepth skips: unavailable " + unavailableDepth
+                        + " · repeated " + repeatedDepth + " · size " + dimensionMismatches
+                        + " · empty " + emptyDepth + "\nDepth timestamp differences " + timestampMismatches;
+                Log.d("WalkMapDepth", status.replace('\n', ' '));
             }
         } else if (!failed) {
             status = "Tracking " + tracking.name().toLowerCase(java.util.Locale.ROOT);
@@ -205,14 +218,40 @@ final class VisualCapture implements GLSurfaceView.Renderer {
     }
 
     private long readDepth(Frame frame, Pose cameraToOrigin, JSONArray points) {
-        try (Image depth = frame.acquireRawDepthImage16Bits();
-             Image confidence = frame.acquireRawDepthConfidenceImage()) {
-            if (depth.getTimestamp() == lastDepthTimestamp || depth.getWidth() != confidence.getWidth()
-                    || depth.getHeight() != confidence.getHeight()
-                    || depth.getTimestamp() != confidence.getTimestamp()) {
+        boolean acquiredDepth = false;
+        try (Image depth = frame.acquireRawDepthImage16Bits()) {
+            acquiredDepth = true;
+            return readDepth(frame, cameraToOrigin, points, depth);
+        } catch (NotYetAvailableException ignored) {
+            unavailableDepth++;
+            depthStatus = acquiredDepth ? "Depth confidence not yet available" : "Raw depth not yet available";
+            return -1;
+        }
+    }
+
+    private long readDepth(Frame frame, Pose cameraToOrigin, JSONArray points, Image depth)
+            throws NotYetAvailableException {
+        try (Image confidence = frame.acquireRawDepthConfidenceImage()) {
+            long depthTimestamp = depth.getTimestamp();
+            long confidenceTimestamp = confidence.getTimestamp();
+            String pair = "depth " + depthTimestamp + " · confidence " + confidenceTimestamp;
+            if (depthTimestamp != confidenceTimestamp) {
+                timestampMismatches++;
+            }
+            if (depth.getWidth() != confidence.getWidth() || depth.getHeight() != confidence.getHeight()) {
+                dimensionMismatches++;
+                depthStatus = "Depth size mismatch " + depth.getWidth() + "×" + depth.getHeight()
+                        + " / " + confidence.getWidth() + "×" + confidence.getHeight() + " · " + pair;
                 return -1;
             }
-            lastDepthTimestamp = depth.getTimestamp();
+            if (depthTimestamp == lastDepthTimestamp) {
+                repeatedDepth++;
+                depthStatus = "Repeated raw depth timestamp · " + pair;
+                return -1;
+            }
+            // The confidence acquisition on the same Frame supplies pixelwise confidence.
+            // ARCore's documented pairing does not impose timestamp equality.
+            lastDepthTimestamp = depthTimestamp;
 
             CameraIntrinsics intrinsics = frame.getCamera().getTextureIntrinsics();
             int[] size = intrinsics.getImageDimensions();
@@ -241,9 +280,13 @@ final class VisualCapture implements GLSurfaceView.Renderer {
                     point(points, local[0], local[1], local[2], conf / 255f);
                 }
             }
-            return points.length() > 0 ? depth.getTimestamp() : -1;
-        } catch (NotYetAvailableException ignored) {
-            return -1;
+            if (points.length() == 0) {
+                emptyDepth++;
+                depthStatus = "No sampled depth pixels pass confidence filter · " + pair;
+                return -1;
+            }
+            depthStatus = "Depth pair " + depth.getWidth() + "×" + depth.getHeight() + " · " + pair;
+            return depthTimestamp;
         }
     }
 
