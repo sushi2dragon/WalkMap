@@ -6,7 +6,7 @@ if (!(Test-Path $adb)) { throw 'Google adb platform tools missing.' }
 & $adb get-state
 if ($LASTEXITCODE -ne 0) { throw 'Connect one Android phone and accept USB debugging.' }
 if ($Install) {
-    $apk = Join-Path $root 'android\app\build\outputs\apk\debug\app-debug.apk'
+    $apk = Join-Path $root 'android\build\outputs\apk\debug\WalkMap-debug.apk'
     if (!(Test-Path $apk)) { throw 'Build debug APK first: scripts/build-android.ps1.' }
     & $adb install -r $apk
     if ($LASTEXITCODE -ne 0) { throw 'APK installation failed.' }

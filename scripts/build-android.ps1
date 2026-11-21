@@ -12,6 +12,6 @@ $sdkPath = $sdk.Replace('\','/')
 Set-Content -LiteralPath (Join-Path $root 'android\local.properties') -Value "sdk.dir=$sdkPath"
 & $gradle -p (Join-Path $root 'android') --no-daemon --console=plain assembleDebug
 if ($LASTEXITCODE -ne 0) { throw 'Android build failed.' }
-$apk = Join-Path $root 'android\app\build\outputs\apk\debug\app-debug.apk'
+$apk = Join-Path $root 'android\build\outputs\apk\debug\WalkMap-debug.apk'
 if (!(Test-Path $apk)) { throw 'Gradle returned without the expected APK.' }
 Get-Item -LiteralPath $apk | Select-Object FullName,Length
