@@ -1,1 +1,2 @@
-GPT: Initialized WalkMap with project goal, staged delivery gates, and capture protocol; files edited: ".gitignore","README.md","planning/PLAN.md","planning/PROTOCOL.md","planning/AGENTS.md"; Yet to be Committed
+GPT: Initialized WalkMap with project goal, staged delivery gates, and capture protocol; files edited: ".gitignore","README.md","planning/PLAN.md","planning/PROTOCOL.md","planning/AGENTS.md"; Changes committed: commit 9f15478
+GPT: Prioritized radio-only feasibility and documented connected A17 capabilities, research constraints and hardware experiment; files edited: "planning/PLAN.md","planning/FEASIBILITY.md","planning/DEVICE.md"; Yet to be Committed

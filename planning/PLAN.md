@@ -4,6 +4,7 @@ Build an Android capture app and laptop processor that turns a walking survey in
 
 ## Scope and evidence
 
+0. Radio-first feasibility: first iteration uses ambient signals and motion sensors only. Test whether available observations constrain geometry; never turn RSSI into invented walls. If signal-only geometry cannot be supported, use visual SLAM for mapping and investigate signal-based localisation against surveyed references. Camera mode must require an explicit mode selection.
 1. Connection: authenticated phone-to-PC transport over USB adb reverse, optionally trusted local Wi-Fi. Detect actual device features. Persist timestamped data with explicit acknowledgements. Prove upload and reconnect behavior, then verify on the connected handset.
 2. Geometry: capture ARCore world points and, where available, depth-derived points with camera poses; preserve tracking quality. Fuse and clean on laptop; export PLY. Prove coordinates and fusion on controlled fixtures and on a measured room.
 3. Models: expose a clearly labelled coarse surface mesh and exploratory floor projection; then develop robust wall/plane fitting, openings, rooms and textured mesh. Never label an occupancy projection as an accurate architectural floor plan.
