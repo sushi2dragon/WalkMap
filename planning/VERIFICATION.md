@@ -17,6 +17,12 @@ On this Windows environment, Starlette TestClient's socket creation stalled insi
 
 Source reviews caught and prompted corrections for stale radio matches, calibration self-query, visual source timestamps, mutable ARCore world coordinates, abandoned upload recovery and visible token masking. Updated code and actual hardware remain separate proof surfaces.
 
+## Browser and phone interface checks
+
+An isolated headless Chrome session connected to the real receiver and verified the two A17 captures, correct radio counts, readable tables, explicit absence of geometry, and hidden geometry/export controls for radio-only data. No JavaScript errors or horizontal page overflow. A separate synthetic fixture exercised the projected cloud, changed view rotation and downloaded/parsed exactly three supplied PLY vertices; this tests the interface/export path, not real reconstruction accuracy.
+
+The initial phone screenshot revealed a password field transformation reset and ambiguous dropped-Wi-Fi label. The corrected APK reports the token field as password-protected in the actual accessibility hierarchy and displays separate captured and dropped observation counts. The local token was rotated before the next test. Screenshots stay ignored and private.
+
 ## Limits still requiring experiments
 
 No measured-room reconstruction accuracy, repeat-visit localisation, navigation accuracy, multi-floor map, textured architectural mesh or arbitrary-building coverage is verified. Radio matching needs independently surveyed references and held-out observations; replaying calibration data is not an accuracy test. A retained anchor helps maintain coordinates within one visual session but does not supply global bundle adjustment or building-scale loop closure.

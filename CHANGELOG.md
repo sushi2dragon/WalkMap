@@ -5,5 +5,7 @@ GPT: Implemented and tested the authenticated receiver, transactional capture, r
 GPT: Built and installed radio-first Android capture with optional ARCore depth and sparse capture in isolated branch; files edited: "android/"; Changes committed: commit 69c235c
 GPT: Preserved separate visual source timestamps with schema tests in receiver branch; files edited: "server/protocol.py","tests/test_receiver.py"; Changes committed: commit 7a1d848
 GPT: Recorded actual USB radio captures and recovery evidence, and corrected standalone Android APK paths; files edited: "planning/VERIFICATION.md","scripts/build-android.ps1","scripts/connect-phone.ps1"; Changes committed: commit 0a12ddc
-GPT: Defined anchored visual coordinates and added pinned CI build and behavior checks; files edited: "planning/PROTOCOL.md",".github/workflows/checks.yml"; Yet to be Committed
-GPT: Documented working capture flow, exploratory export limits and remaining research milestones; files edited: "README.md"; Yet to be Committed
+GPT: Defined anchored visual coordinates and added pinned CI build and behavior checks; files edited: "planning/PROTOCOL.md",".github/workflows/checks.yml"; Changes committed: commit 9e040c6
+GPT: Documented working capture flow, exploratory export limits and remaining research milestones; files edited: "README.md"; Changes committed: commit 9e040c6
+GPT: Aligned storage threshold to decimal 30 GB and recorded integration ownership; files edited: "scripts/check-storage.ps1","README.md","planning/AGENTS.md"; Yet to be Committed
+GPT: Fixed visual anchor frame, source clocks, upload discard, credential masking and radio counters with rebase negative-control test; files edited: "android/src/main/java/com/walkmap/app/","android/src/test/","android/build.gradle"; Changes committed: commit bf0fac5

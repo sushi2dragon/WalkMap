@@ -4,8 +4,10 @@ Parent owns repository setup, toolchain, integration, README, planning and top-l
 
 | Worker | Role | Owned scope | Proof | State |
 |---|---|---|---|---|
-| receiver | build | server/, tests/, requirements.txt | real HTTP capture, retries, fusion and exports | queued |
-| android | build | android/ | debug APK compiles, runtime capability gates | queued |
-| research | explore | report only | primary-source feasibility and prior art | queued |
+| receiver | build, later test critic | server/, tests/, requirements.txt | real HTTP capture, retries, fusion, browser and exports | PR 1 merged; 410b603 |
+| android | build, receiver test critic | android/ | debug APK, actual USB radio, four negative-control tests | 69c235c built; anchored follow-up in progress |
+| radio_feasibility | research, change critic, visual checker | report only | primary sources, source refutation, UI screenshot | initial reviews complete; follow-up pending |
 
 All workers report <=250 words, findings before claims. Parent verifies artifacts and reviews before integrating.
+
+Managed worktree directories were outside writable roots. Work continued in isolated local Git clones under ignored `.tools/receiver` and `.tools/android`, within the authorized project workspace. No overlapping write sets. The authoritative repository is `C:/Users/sarth/OneDrive/Desktop/projects/WalkMap`; do not resume work in the empty external worktree. Receiver reviewed in private PR https://github.com/sushi2dragon/WalkMap/pull/1. Planning/changelog changes are maintained by the parent only.

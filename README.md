@@ -37,7 +37,7 @@ node --check server/static/dashboard.js
 ./scripts/check-storage.ps1
 ```
 
-The storage script includes project-local tools and caches and warns at 25 GiB, stopping at 30 GiB. The receiver has a separate 5 GiB database cap. Raw captures, APKs, caches and pairing secrets are ignored by Git.
+The storage script includes project-local tools and caches and warns at 25 GB, stopping at 30 GB (decimal). The receiver has a separate 5 GiB database cap. Raw captures, APKs, caches and pairing secrets are ignored by Git.
 
 ## Planning and research
 
