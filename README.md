@@ -1,7 +1,51 @@
 # WalkMap
 
-Walk through an indoor space with an Android phone, capture measured geometry and supporting sensor signals, then reconstruct and export a map on a PC.
+Radio-first indoor survey on an Android phone, with explicit visual SLAM fallback and local PC processing. The objective is a measured building map, an architectural model and reliable indoor localisation. This repository currently implements the capture and exploratory reconstruction foundation; it is not a finished navigation system.
 
-Development prototype. Hardware compatibility and actual room accuracy must be measured; synthetic tests are not evidence of phone capture or building reconstruction.
+## What works
 
-See [the plan](planning/PLAN.md), [capture protocol](planning/PROTOCOL.md), and [shared change log](CHANGELOG.md).
+- Native Android radio survey defaults to camera off: accelerometer, gyroscope, magnetometer and fresh Wi-Fi scan observations. Runtime capability inventory distinguishes unavailable UWB/RTT and unimplemented BLE measurements.
+- Authenticated phone-to-PC upload over USB, with trusted local Wi-Fi as an optional development transport. Visible acknowledgement, pending and dropped-data counters. SQLite persists accepted packets transactionally and makes exact retries idempotent.
+- Local dashboard lists captures, sensor/radio counts and device capabilities. Exploratory Wi-Fi matching uses operator-surveyed reference coordinates in the same capture session and abstains on stale, weak or ambiguous matches.
+- Explicit camera mode captures ARCore sparse/depth points where supported, relative to a retained Y-up anchor. Server voxel fusion exports measured PLY, a coarse occupied-voxel OBJ and an exploratory X-Z projection SVG. These are not fitted architectural walls or a textured game interior.
+
+Actual A17 5G USB radio testing received 5,877 sensor samples and 10 Wi-Fi observations with zero dropped batches in a clean VPN-off run. See [verification evidence](planning/VERIFICATION.md) for restart tests and remaining proof boundaries.
+
+## Run on this laptop
+
+In PowerShell from this project:
+
+```powershell
+./scripts/build-android.ps1
+./scripts/start-server.ps1
+./scripts/connect-phone.ps1 -Install
+```
+
+Use [the local dashboard](http://127.0.0.1:8765), with the token from ignored `data/.token`. The pairing script fills the phone's token field. Keep captures and credentials private. If a receiver is already listening, reuse it rather than launching a second one.
+
+On the phone, allow Wi-Fi observations, keep Location services enabled, choose **Radio survey · camera off**, and press **Start capture**. Keep the app foreground. Press **Stop capture** and wait for confirmed finish. Wi-Fi scans are Android-throttled; the app requests them approximately every 35 seconds and preserves observation age. No AP connection is necessary to observe its signal strength.
+
+For visual fallback, select **Visual SLAM · camera on**, grant camera permission and press Start. Slowly move the rear camera across textured, well-lit surfaces. Avoid fast pans. A new capture creates a new coordinate origin. The camera needs to see the scene; pocket-only capture will not reconstruct geometry. Radio mode deliberately has no 3D export.
+
+For wireless development, see [setup](planning/SETUP.md). LAN HTTP is for a trusted network only; no internet-facing server is deployed. Phone queue currently holds 24 packets in memory. Long disconnections can drop new batches; killing the app can lose unacknowledged data. This is not an offline recorder yet.
+
+## Checks
+
+```powershell
+./.venv/Scripts/python.exe -m unittest discover -s tests -v
+node --check server/static/dashboard.js
+./scripts/check-storage.ps1
+```
+
+The storage script includes project-local tools and caches and warns at 25 GiB, stopping at 30 GiB. The receiver has a separate 5 GiB database cap. Raw captures, APKs, caches and pairing secrets are ignored by Git.
+
+## Planning and research
+
+- [Goal, milestones and constraints](planning/PLAN.md)
+- [Radio feasibility and prior art](planning/FEASIBILITY.md)
+- [Actual handset inventory](planning/DEVICE.md)
+- [Protocol, coordinates and clocks](planning/PROTOCOL.md)
+- [Setup](planning/SETUP.md) and [verification](planning/VERIFICATION.md)
+- [Shared changelog](CHANGELOG.md)
+
+Remaining work includes durable offline capture, BLE observations, persistent project radio identifiers, cross-session held-out localisation, loop closure, robust plane fitting and room topology, textures, metric accuracy evaluation and cloud processing. Existing ARCore supplies visual tracking/depth; custom code supplies capture, transport, fusion and reference matching. No claim of inventing a new SLAM algorithm is made.

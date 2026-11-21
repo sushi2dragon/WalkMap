@@ -4,4 +4,6 @@ GPT: Added local build, storage guard, USB pairing and receiver launch scripts; 
 GPT: Implemented and tested the authenticated receiver, transactional capture, radio reference matching, voxel fusion and exploratory exports in isolated branch; files edited: "server/","tests/test_receiver.py","requirements.txt"; Changes committed: commit a6a8298
 GPT: Built and installed radio-first Android capture with optional ARCore depth and sparse capture in isolated branch; files edited: "android/"; Changes committed: commit 69c235c
 GPT: Preserved separate visual source timestamps with schema tests in receiver branch; files edited: "server/protocol.py","tests/test_receiver.py"; Changes committed: commit 7a1d848
-GPT: Recorded actual USB radio captures and recovery evidence, and corrected standalone Android APK paths; files edited: "planning/VERIFICATION.md","scripts/build-android.ps1","scripts/connect-phone.ps1"; Yet to be Committed
+GPT: Recorded actual USB radio captures and recovery evidence, and corrected standalone Android APK paths; files edited: "planning/VERIFICATION.md","scripts/build-android.ps1","scripts/connect-phone.ps1"; Changes committed: commit 0a12ddc
+GPT: Defined anchored visual coordinates and added pinned CI build and behavior checks; files edited: "planning/PROTOCOL.md",".github/workflows/checks.yml"; Yet to be Committed
+GPT: Documented working capture flow, exploratory export limits and remaining research milestones; files edited: "README.md"; Yet to be Committed
