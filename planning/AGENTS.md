@@ -4,9 +4,9 @@ Parent owns repository setup, toolchain, integration, README, planning and top-l
 
 | Worker | Role | Owned scope | Proof | State |
 |---|---|---|---|---|
-| receiver | build, later test critic | server/, tests/, requirements.txt | real HTTP capture, retries, fusion, browser and exports | PR 1 merged; 410b603 |
-| android | build, receiver test critic | android/ | debug APK, actual USB radio, four negative-control tests | 69c235c built; anchored follow-up in progress |
-| radio_feasibility | research, change critic, visual checker | report only | primary sources, source refutation, UI screenshot | initial reviews complete; follow-up pending |
+| receiver | build, later test critic | server/, tests/, requirements.txt | real HTTP capture, retries, fusion, browser, cleanup and exports | PRs 1 and 4 merged; 952952f |
+| android | build, receiver test critic | android/ | debug APK, actual USB radio/depth, negative-control tests | PRs 2 and 3 merged; dc542a2 |
+| radio_feasibility | research, change critic, visual checker | report only | primary sources, source refutation, UI screenshot, actual cloud sample | reviews complete; residuals in STATUS.md |
 
 All workers report <=250 words, findings before claims. Parent verifies artifacts and reviews before integrating.
 
