@@ -1,13 +1,35 @@
-"use strict";
+import { CloudViewer } from "./viewer/cloud.js";
+import { Playback } from "./viewer/playback.js";
 
 const byId = (id) => document.getElementById(id);
 const api = "/api/sessions";
 const state = {
   token: "", session: "", cloud: [], cloudCount: -1,
-  cleanCloud: [], useCleanCloud: false, truncatedCloud: false, cleanRequest: 0,
-  angle: Math.PI / 5, page: 0, nextPage: 0, pages: [],
+  cleanCloud: [], useCleanCloud: false, truncatedCloud: false,
+  page: 0, nextPage: 0, pages: [], hasPoints: false, hasPose: false,
   busy: false, pending: false,
 };
+
+let cloud;
+try {
+  cloud = new CloudViewer(byId("cloud"), byId("measurement"));
+} catch {
+  byId("cloud-error").hidden = false;
+  byId("cloud-error").textContent = "3D rendering needs WebGL. Timeline, recordings and downloads are available.";
+  byId("cloud").hidden = true;
+  byId("cloud-fit").disabled = true;
+  byId("cloud-measure").disabled = true;
+}
+
+const playback = new Playback(
+  request,
+  (samples) => {
+    state.hasPose = samples.some((sample) => sample.tracking === "TRACKING" && sample.pose);
+    cloud?.setPath(samples);
+    updateVisual();
+  },
+  (pose) => cloud?.setPose(pose),
+);
 
 async function request(path, options = {}, token = state.token) {
   const headers = new Headers(options.headers);
@@ -30,13 +52,17 @@ function postJson(path, body) {
 }
 
 function setSession(id) {
+  state.sessionController?.abort();
+  state.cleanController?.abort();
+  state.sessionController = new AbortController();
   state.session = id;
   state.cloud = [];
   state.cloudCount = -1;
   state.cleanCloud = [];
   state.useCleanCloud = false;
   state.truncatedCloud = false;
-  state.cleanRequest += 1;
+  state.hasPoints = false;
+  state.hasPose = false;
   state.page = 0;
   state.nextPage = 0;
   state.pages = [];
@@ -45,7 +71,8 @@ function setSession(id) {
   byId("details").hidden = true;
   byId("reference").reset();
   byId("locate").reset();
-  showCloud();
+  playback.reset(id);
+  showCloud(true);
 }
 
 function nameOf(session) {
@@ -88,7 +115,9 @@ function showSession(session) {
   byId("geometry").textContent = session.fused_points
     ? "Geometry comes from measured world points supplied by the optional visual fallback."
     : "No geometric observations. This capture has no tracked visual world points to map or export.";
-  byId("visual").hidden = !session.fused_points;
+  state.hasPoints = session.fused_points > 0;
+  playback.updateSession(session);
+  updateVisual();
   const stats = {
     Packets: session.packets,
     "Sensor samples": session.sensor_samples,
@@ -106,6 +135,11 @@ function showSession(session) {
     metric.append(label, count);
     return metric;
   }));
+}
+
+function updateVisual() {
+  byId("visual").hidden = !state.hasPoints && !state.hasPose;
+  for (const section of document.querySelectorAll(".geometry-only")) section.hidden = !state.hasPoints;
 }
 
 function showRadio(data) {
@@ -131,41 +165,14 @@ function showRadio(data) {
     : "No Wi-Fi observations on this page.";
 }
 
-function draw() {
-  const canvas = byId("cloud");
-  const ctx = canvas.getContext("2d");
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  const points = state.useCleanCloud ? state.cleanCloud : state.cloud;
-  if (!points.length) return;
-  const cosine = Math.cos(state.angle);
-  const sine = Math.sin(state.angle);
-  let left = Infinity, right = -Infinity, bottom = Infinity, top = -Infinity;
-  const projected = points.map(([x, y, z, confidence]) => {
-    const horizontal = x * cosine - z * sine;
-    const vertical = y * 0.86 + (x * sine + z * cosine) * 0.51;
-    left = Math.min(left, horizontal);
-    right = Math.max(right, horizontal);
-    bottom = Math.min(bottom, vertical);
-    top = Math.max(top, vertical);
-    return [horizontal, vertical, confidence];
-  });
-  const scale = Math.min((canvas.width - 50) / Math.max(right - left, .05),
-    (canvas.height - 50) / Math.max(top - bottom, .05));
-  for (const [x, y, confidence] of projected) {
-    ctx.fillStyle = "rgba(109, 231, 197, " + (0.35 + confidence * 0.65) + ")";
-    ctx.fillRect(canvas.width / 2 + (x - (right + left) / 2) * scale,
-      canvas.height / 2 - (y - (bottom + top) / 2) * scale, 2, 2);
-  }
-}
-
-function showCloud() {
+function showCloud(fit = false) {
   byId("cloud-raw").setAttribute("aria-pressed", String(!state.useCleanCloud));
   byId("cleanup-preview").setAttribute("aria-pressed", String(state.useCleanCloud));
   byId("sample").textContent = state.useCleanCloud
     ? state.cleanCloud.length.toLocaleString() + " cleaned fused voxels shown."
     : state.cloud.length.toLocaleString() + " fused voxels shown"
       + (state.truncatedCloud ? " from the X–Y–Z ordered preview. PLY contains every fused voxel." : ".");
-  draw();
+  cloud?.setPoints(state.useCleanCloud ? state.cleanCloud : state.cloud, fit);
 }
 
 async function refresh() {
@@ -185,24 +192,26 @@ async function refresh() {
     if (!state.session) return;
     const id = state.session;
     const offset = state.page;
+    const { signal } = state.sessionController;
     const path = api + "/" + id;
     const [detail, observations] = await Promise.all([
-      request(path, {}, token).then((response) => response.json()),
-      request(path + "/radio?offset=" + offset, {}, token).then((response) => response.json()),
+      request(path, { signal }, token).then((response) => response.json()),
+      request(path + "/radio?offset=" + offset, { signal }, token).then((response) => response.json()),
     ]);
     if (id !== state.session || token !== state.token || offset !== state.page) return;
     showSession(detail);
     showRadio(observations);
     if (detail.fused_points && detail.measured_points !== state.cloudCount) {
-      const data = await (await request(path + "/points", {}, token)).json();
+      const data = await (await request(path + "/points?limit=50000", { signal }, token)).json();
       if (id !== state.session || token !== state.token) return;
+      const first = state.cloudCount === -1;
       state.cloud = data.points;
       state.cloudCount = data.measured_points;
       state.truncatedCloud = data.truncated;
-      showCloud();
+      if (!state.useCleanCloud) showCloud(first);
     }
   } catch (error) {
-    if (token === state.token) {
+    if (token === state.token && error.name !== "AbortError") {
       byId("status").textContent = error.message;
       byId("details").hidden = true;
     }
@@ -223,11 +232,15 @@ byId("connect").addEventListener("submit", (event) => {
   byId("sessions").replaceChildren();
   delete byId("sessions").dataset.snapshot;
   refresh();
+  loadReferences();
 });
 
-byId("rotate").addEventListener("click", () => {
-  state.angle += Math.PI / 8;
-  draw();
+byId("cloud-fit").addEventListener("click", () => cloud?.fit());
+byId("cloud-measure").addEventListener("click", (event) => {
+  const button = event.currentTarget;
+  const enabled = button.getAttribute("aria-pressed") !== "true";
+  button.setAttribute("aria-pressed", String(enabled));
+  cloud?.setPicking(enabled);
 });
 
 byId("radio-prev").addEventListener("click", () => {
@@ -283,23 +296,32 @@ byId("locate").addEventListener("submit", async (event) => {
 });
 
 byId("cloud-raw").addEventListener("click", () => {
-  state.cleanRequest += 1;
+  state.cleanController?.abort();
   state.useCleanCloud = false;
-  showCloud();
+  showCloud(true);
 });
 
-byId("cleanup-preview").addEventListener("click", async (event) => {
-  const button = event.currentTarget;
+function cleanupQuery() {
+  return new URLSearchParams(new FormData(byId("cleanup-settings")));
+}
+
+async function previewCleanup() {
+  const form = byId("cleanup-settings");
+  if (!form.reportValidity()) return;
+  state.cleanController?.abort();
+  state.cleanController = new AbortController();
+  const { signal } = state.cleanController;
   const id = state.session;
   const token = state.token;
-  const generation = ++state.cleanRequest;
-  button.disabled = true;
+  const query = cleanupQuery();
+  query.set("include_points", "true");
+  byId("cleanup-status").textContent = "Filtering recorded points…";
   try {
-    const result = await (await request(api + "/" + id + "/cleanup?include_points=true", {}, token)).json();
-    if (state.session !== id || state.token !== token || generation !== state.cleanRequest) return;
+    const result = await (await request(api + "/" + id + "/cleanup?" + query, { signal }, token)).json();
+    if (signal.aborted) return;
     state.cleanCloud = result.filtered_points;
     state.useCleanCloud = true;
-    showCloud();
+    showCloud(true);
     const { confidence, radius_metres, min_neighbors } = result.parameters;
     byId("cleanup-status").textContent = "Cleanup retained " + result.retained_points.toLocaleString()
       + " of " + result.input_points.toLocaleString() + " fused points. Removed "
@@ -307,22 +329,30 @@ byId("cleanup-preview").addEventListener("click", async (event) => {
       + " and " + result.removed_isolated.toLocaleString() + " with fewer than "
       + min_neighbors + " other points within " + radius_metres + " m.";
   } catch (error) {
-    if (state.session === id && state.token === token && generation === state.cleanRequest) {
-      byId("cleanup-status").textContent = error.message;
-    }
-  } finally {
-    button.disabled = false;
+    if (!signal.aborted) byId("cleanup-status").textContent = error.message;
   }
+}
+
+byId("cleanup-preview").addEventListener("click", previewCleanup);
+byId("cleanup-settings").addEventListener("submit", (event) => {
+  event.preventDefault();
+  previewCleanup();
 });
 
 for (const button of document.querySelectorAll("[data-export]")) {
   button.addEventListener("click", async () => {
     const id = state.session;
     const format = button.dataset.export;
+    const { signal } = state.sessionController;
+    const query = format.startsWith("cleaned_") ? cleanupQuery() : new URLSearchParams();
+    if (format.startsWith("cleaned_") && !byId("cleanup-settings").reportValidity()) return;
+    query.set("format", format);
     button.disabled = true;
     try {
-      const response = await request(api + "/" + id + "/export?format=" + format);
-      const url = URL.createObjectURL(await response.blob());
+      const response = await request(api + "/" + id + "/export?" + query, { signal });
+      const data = await response.blob();
+      if (signal.aborted) return;
+      const url = URL.createObjectURL(data);
       const link = document.createElement("a");
       const suffix = format.startsWith("cleaned_") ? "-cleaned." + format.slice(8) : "." + format;
       link.download = "walkmap-" + id + suffix;
@@ -330,11 +360,47 @@ for (const button of document.querySelectorAll("[data-export]")) {
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (error) {
-      byId("status").textContent = error.message;
+      if (!signal.aborted) byId("status").textContent = error.message;
     } finally {
       button.disabled = false;
     }
   });
+}
+
+async function loadReferences() {
+  const panel = byId("room-references");
+  const token = state.token;
+  panel.textContent = "";
+  try {
+    const { items } = await (await request("/api/references", {}, token)).json();
+    if (token !== state.token) return;
+    if (!items?.length) {
+      panel.textContent = "No local room references are saved.";
+      return;
+    }
+    const description = document.createElement("dl");
+    for (const item of items) {
+      if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+      const row = document.createElement("div");
+      const term = document.createElement("dt");
+      const value = document.createElement("dd");
+      const { name, label, description: details, ...estimates } = item;
+      term.textContent = name ?? label ?? "Reference";
+      const dimensions = Object.entries(estimates).map(([key, estimate]) => {
+        const label = key.replaceAll("_", " ");
+        const text = Array.isArray(estimate) && estimate.every(Number.isFinite)
+          ? estimate.join("–")
+          : (typeof estimate === "object" ? JSON.stringify(estimate) : estimate);
+        return label + " " + text;
+      });
+      value.textContent = [details, ...dimensions].filter(Boolean).join(" · ");
+      row.append(term, value);
+      description.append(row);
+    }
+    panel.replaceChildren(description);
+  } catch (error) {
+    if (token === state.token) panel.textContent = "Local references are unavailable. " + error.message;
+  }
 }
 
 setInterval(refresh, 3500);

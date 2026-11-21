@@ -4,6 +4,7 @@
   background: #f2f6f5;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body { margin: 0; }
 header, main { max-width: 1250px; margin: 0 auto; padding: 1.25rem; }
 header { border-bottom: 1px solid #cddbd8; }
@@ -30,7 +31,23 @@ details { margin: 1rem 0; }
 summary { cursor: pointer; font-weight: 650; margin-bottom: .7rem; }
 pre { font-size: .85rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 section { border-top: 1px solid #d5e1de; padding-top: 1rem; margin-top: 1rem; }
-canvas { display: block; width: 100%; height: auto; border-radius: 10px; background: #0e252f; }
+canvas { display: block; width: 100%; border-radius: 10px; }
+#cloud { height: clamp(260px, 49vw, 500px); background: #0e252f; touch-action: none; }
+#imu-plot { height: auto; background: #f2f6f5; margin-top: .5rem; }
+#timeline-scrub { width: 100%; accent-color: #17665b; padding: 0; }
+.capture-media { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1.25rem; }
+.capture-media > div { padding: .85rem; border: 1px solid #d5e1de; border-radius: 10px; }
+.capture-media h4 { margin: 0 0 .5rem; }
+.capture-media video, .frame-view { display: block; width: 100%; aspect-ratio: 4 / 3; border-radius: 8px; background: #0e252f; }
+.frame-view { display: grid; place-items: center; position: relative; container-type: size; overflow: hidden; }
+.frame-view img { position: absolute; width: 100%; height: 100%; object-fit: contain; }
+.frame-view img.rotation-90, .frame-view img.rotation-270 { width: 100cqh; height: 100cqw; }
+.rotation-90 { transform: rotate(90deg); }
+.rotation-180 { transform: rotate(180deg); }
+.rotation-270 { transform: rotate(270deg); }
+#packet-detail { max-height: 26rem; overflow: auto; }
+#measurement, #cleanup-status, #timeline-selected, #video-status, #frame-status { font-size: .93rem; }
+#room-references dd { white-space: pre-wrap; }
 #sample { margin-top: .5rem; }
 .table-wrap { max-height: 21rem; overflow: auto; }
 table { width: 100%; border-collapse: collapse; font-size: .85rem; text-align: left; }
@@ -43,4 +60,5 @@ td:nth-child(2) { font-family: monospace; overflow-wrap: anywhere; }
   main { grid-template-columns: 1fr; }
   header, main { padding: .75rem; }
   nav, article { padding: .85rem; }
+  .capture-media { grid-template-columns: 1fr; }
 }
