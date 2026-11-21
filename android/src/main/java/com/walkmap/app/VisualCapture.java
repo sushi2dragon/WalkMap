@@ -31,6 +31,7 @@ import javax.microedition.khronos.opengles.GL10;
 final class VisualCapture implements GLSurfaceView.Renderer {
     private final Session session;
     private final boolean depthSupported;
+    private final CameraRecorder recorder;
     private final int rotation;
     private final AtomicReference<JSONObject> latest = new AtomicReference<>();
     private final FloatBuffer quad = buffer();
@@ -40,6 +41,7 @@ final class VisualCapture implements GLSurfaceView.Renderer {
     private int texture;
     private int program;
     private long lastSampleMs = -1000;
+    private long lastVideoMs = -200;
     private long lastDepthTimestamp = -1;
     private String depthStatus = "Depth waiting";
     private int unavailableDepth;
@@ -51,15 +53,39 @@ final class VisualCapture implements GLSurfaceView.Renderer {
     volatile String status = "Starting camera";
     volatile boolean failed;
 
-    VisualCapture(Session session, boolean depthSupported, int rotation) {
+    VisualCapture(Session session, boolean depthSupported, int rotation, boolean recording) {
         this.session = session;
         this.depthSupported = depthSupported;
         this.rotation = rotation;
+        recorder = recording ? new CameraRecorder() : null;
         quad.put(new float[]{-1, -1, 1, -1, -1, 1, 1, 1}).rewind();
     }
 
     JSONObject take() {
-        return latest.getAndSet(null);
+        JSONObject geometry = latest.getAndSet(null);
+        return geometry != null || recorder == null ? geometry : recorder.take();
+    }
+
+    boolean hasPacket() {
+        return latest.get() != null || recorder != null && recorder.hasPacket();
+    }
+
+    void finishRecording(Runnable callback) {
+        if (recorder == null) {
+            callback.run();
+        } else {
+            recorder.finish(callback);
+        }
+    }
+
+    void packetDropped(JSONObject packet) {
+        if (recorder != null && packet.has("camera_frame")) {
+            recorder.queueDropped();
+        }
+    }
+
+    String displayStatus() {
+        return recorder == null ? status : status + "\n" + recorder.status();
     }
 
     void detachOrigin() {
@@ -120,9 +146,19 @@ final class VisualCapture implements GLSurfaceView.Renderer {
             }
             drawPreview(frame);
             long now = SystemClock.elapsedRealtime();
-            if (now - lastSampleMs >= 1000 && latest.get() == null) {
+            boolean geometry = now - lastSampleMs >= 1000 && latest.get() == null;
+            CameraRecorder.FrameCopy image = null;
+            if (recorder != null && now - lastVideoMs >= 200) {
+                lastVideoMs = now;
+                image = recorder.copy(frame);
+            }
+            if (geometry) {
                 lastSampleMs = now;
-                latest.set(sample(frame));
+            }
+            if (image != null) {
+                recorder.encode(image, sample(frame, geometry));
+            } else if (geometry) {
+                latest.set(sample(frame, true));
             }
         } catch (Exception e) {
             fail(e);
@@ -156,7 +192,7 @@ final class VisualCapture implements GLSurfaceView.Renderer {
         GLES20.glDisableVertexAttribArray(texCoord);
     }
 
-    private JSONObject sample(Frame frame) {
+    private JSONObject sample(Frame frame, boolean geometry) {
         JSONObject payload = new JSONObject();
         TrackingState tracking = frame.getCamera().getTrackingState();
         Pose cameraWorld = frame.getCamera().getPose();
@@ -189,8 +225,11 @@ final class VisualCapture implements GLSurfaceView.Renderer {
                 MainActivity.add(coordinates, q);
             }
             MainActivity.put(payload, "pose", coordinates);
-            if (depthSupported) {
+            if (geometry && depthSupported) {
                 putSourceTimestamp(payload, "depth_timestamp_ns", readDepth(frame, pose, points));
+            }
+            if (!geometry) {
+                return withPoints(payload, points);
             }
             if (points.length() > 0) {
                 MainActivity.put(payload, "source", "arcore_depth");
@@ -209,6 +248,10 @@ final class VisualCapture implements GLSurfaceView.Renderer {
         } else if (!failed) {
             status = "Tracking " + tracking.name().toLowerCase(java.util.Locale.ROOT);
         }
+        return withPoints(payload, points);
+    }
+
+    private static JSONObject withPoints(JSONObject payload, JSONArray points) {
         MainActivity.put(payload, "points", points);
         return payload;
     }
