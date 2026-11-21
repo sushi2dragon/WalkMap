@@ -2,6 +2,7 @@ package com.walkmap.app;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.opengl.GLSurfaceView;
@@ -10,6 +11,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.text.InputType;
+import android.text.method.PasswordTransformationMethod;
 import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
@@ -35,6 +37,8 @@ public final class MainActivity extends Activity {
     private static final String USB_URL = "http://127.0.0.1:8765";
     private static final int WIFI_PERMISSION = 101;
     private static final int CAMERA_PERMISSION = 102;
+    // One process-wide uploader keeps an Activity recreation from starting overlapping captures.
+    private static Upload activeUpload;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private EditText endpointField;
     private EditText tokenField;
@@ -43,6 +47,7 @@ public final class MainActivity extends Activity {
     private Button connect;
     private Button start;
     private Button stop;
+    private Button discard;
     private Button wifiPermission;
     private TextView connection;
     private TextView capabilities;
@@ -67,7 +72,8 @@ public final class MainActivity extends Activity {
     public void onCreate(Bundle state) {
         super.onCreate(state);
         preferences = getSharedPreferences("capture", MODE_PRIVATE);
-        if (preferences.contains("pending_capture")) {
+        upload = activeUpload;
+        if (upload == null && preferences.contains("pending_capture")) {
             interruption = "A previous capture ended without confirmed finish. Unsaved phone data may be lost.";
         }
 
@@ -88,6 +94,7 @@ public final class MainActivity extends Activity {
         endpointField.setContentDescription("Receiver URL");
         label(body, "Receiver token");
         tokenField = field(body, "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        tokenField.setTransformationMethod(PasswordTransformationMethod.getInstance());
         tokenField.setContentDescription("Receiver token");
         tokenField.setSaveEnabled(false);
         if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
@@ -122,6 +129,7 @@ public final class MainActivity extends Activity {
         body.addView(controls);
         start = button(controls, "Start capture", this::startCapture);
         stop = button(controls, "Stop capture", () -> stopCapture("Capture stopped. Waiting for receiver finish."));
+        discard = button(body, "Discard pending upload", this::confirmDiscard);
         status = label(body, "");
         refresh();
     }
@@ -224,7 +232,7 @@ public final class MainActivity extends Activity {
     }
 
     private void startCapture() {
-        if (!foreground || capturing || waitingForFinish()) {
+        if (!foreground || capturing || (activeUpload != null && !activeUpload.canReplace())) {
             return;
         }
         final URL endpoint;
@@ -255,6 +263,7 @@ public final class MainActivity extends Activity {
         }
         try {
             upload = new Upload(endpoint, token, manifest, preferences);
+            activeUpload = upload;
         } catch (JSONException e) {
             releaseVisual();
             event = "Unable to encode the capability manifest.";
@@ -327,6 +336,25 @@ public final class MainActivity extends Activity {
         refresh();
     }
 
+    private void confirmDiscard() {
+        Upload current = upload;
+        if (capturing || current == null || !current.canDiscard()) {
+            return;
+        }
+        int count = current.pending();
+        new AlertDialog.Builder(this)
+                .setTitle("Discard pending upload?")
+                .setMessage(count + " packets are awaiting acknowledgment. Discarding clears any still pending "
+                        + "packets from this phone. The receiver may retain a partial capture.")
+                .setNegativeButton("Keep upload", null)
+                .setPositiveButton("Discard upload", (dialog, which) -> {
+                    current.discard();
+                    event = "Upload discard requested";
+                    refresh();
+                })
+                .show();
+    }
+
     private void releaseVisual() {
         if (cameraView != null) {
             preview.removeView(cameraView);
@@ -334,6 +362,9 @@ public final class MainActivity extends Activity {
         }
         preview.setVisibility(View.GONE);
         if (arSession != null) {
+            if (visual != null) {
+                visual.detachOrigin();
+            }
             if (arResumed) {
                 arSession.pause();
                 arResumed = false;
@@ -353,22 +384,18 @@ public final class MainActivity extends Activity {
                 return;
             }
             payload = new JSONObject();
-            put(payload, "timestamp_ns", SystemClock.elapsedRealtimeNanos());
             put(payload, "source", "sensor_only");
             put(payload, "tracking", "NOT_AVAILABLE");
             put(payload, "points", new JSONArray());
         }
         put(payload, "sensors", sensors);
         put(payload, "wifi", wifi);
+        put(payload, "timestamp_ns", SystemClock.elapsedRealtimeNanos());
         try {
             upload.offer(payload);
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }
-    }
-
-    private boolean waitingForFinish() {
-        return upload != null && !upload.done() && !upload.failed();
     }
 
     private void refreshCapabilities() {
@@ -384,9 +411,10 @@ public final class MainActivity extends Activity {
     }
 
     private void refresh() {
-        boolean locked = capturing || waitingForFinish();
+        boolean locked = capturing || (activeUpload != null && !activeUpload.canReplace());
         start.setEnabled(!locked);
         stop.setEnabled(capturing);
+        discard.setVisibility(!capturing && upload != null && upload.canDiscard() ? View.VISIBLE : View.GONE);
         mode.setEnabled(!locked);
         endpointField.setEnabled(!locked);
         tokenField.setEnabled(!locked);

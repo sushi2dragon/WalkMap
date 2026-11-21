@@ -43,6 +43,7 @@ final class Radio implements SensorEventListener {
     private boolean active;
     private boolean receiverRegistered;
     private long scans;
+    private long wifiObservations;
     private long newestObservationMs = -1;
     private long lastObservationUs = -1;
     private long lastScanRequestMs = -SCAN_INTERVAL_MS;
@@ -166,8 +167,9 @@ final class Radio implements SensorEventListener {
     String status() {
         long age = newestObservationMs < 0 ? -1 : SystemClock.elapsedRealtime() - newestObservationMs;
         return "Wi-Fi " + wifiStatus + " · " + scans + " fresh scans"
+                + " · " + wifiObservations + " captured observations"
                 + (age < 0 ? " · no fresh observations" : " · newest " + age / 1000 + " s old")
-                + "\nDropped sensor samples " + sensorDrops + " · Wi-Fi observations " + wifiDrops;
+                + "\nDropped sensor samples " + sensorDrops + " · dropped Wi-Fi observations " + wifiDrops;
     }
 
     JSONArray drainSensors() {
@@ -268,6 +270,7 @@ final class Radio implements SensorEventListener {
             return;
         }
         scans++;
+        wifiObservations += observations.length();
         wifiStatus = "scan delivered " + observations.length() + " observations";
         newestObservationMs = newestUs / 1000;
         lastObservationUs = newestUs;

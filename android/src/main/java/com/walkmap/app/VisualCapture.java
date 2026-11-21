@@ -6,6 +6,7 @@ import android.opengl.GLES20;
 import android.opengl.GLSurfaceView;
 import android.os.SystemClock;
 
+import com.google.ar.core.Anchor;
 import com.google.ar.core.CameraIntrinsics;
 import com.google.ar.core.Coordinates2d;
 import com.google.ar.core.Frame;
@@ -39,6 +40,7 @@ final class VisualCapture implements GLSurfaceView.Renderer {
     private int program;
     private long lastSampleMs = -1000;
     private long lastDepthTimestamp = -1;
+    private Anchor origin;
     volatile String status = "Starting camera";
     volatile boolean failed;
 
@@ -51,6 +53,12 @@ final class VisualCapture implements GLSurfaceView.Renderer {
 
     JSONObject take() {
         return latest.getAndSet(null);
+    }
+
+    void detachOrigin() {
+        if (origin != null) {
+            origin.detach();
+        }
     }
 
     @Override
@@ -144,12 +152,28 @@ final class VisualCapture implements GLSurfaceView.Renderer {
     private JSONObject sample(Frame frame) {
         JSONObject payload = new JSONObject();
         TrackingState tracking = frame.getCamera().getTrackingState();
-        MainActivity.put(payload, "timestamp_ns", SystemClock.elapsedRealtimeNanos());
+        Pose cameraWorld = frame.getCamera().getPose();
+        if (origin == null && tracking == TrackingState.TRACKING) {
+            origin = session.createAnchor(cameraWorld.extractTranslation());
+        }
+        if (origin != null) {
+            TrackingState originTracking = origin.getTrackingState();
+            if (originTracking == TrackingState.STOPPED) {
+                tracking = TrackingState.STOPPED;
+                status = "Origin tracking ended. Start a new capture to establish a new origin.";
+                failed = true;
+            } else if (originTracking == TrackingState.PAUSED && tracking == TrackingState.TRACKING) {
+                tracking = TrackingState.PAUSED;
+            }
+        }
+        putSourceTimestamp(payload, "frame_timestamp_ns", frame.getTimestamp());
+        MainActivity.put(payload, "coordinate_system", "anchor_y_up");
         MainActivity.put(payload, "tracking", tracking.name());
         MainActivity.put(payload, "source", "arcore_sparse");
         JSONArray points = new JSONArray();
         if (tracking == TrackingState.TRACKING) {
-            Pose pose = frame.getCamera().getPose();
+            Pose worldToOrigin = worldToOrigin(origin.getPose());
+            Pose pose = worldToOrigin.compose(cameraWorld);
             JSONArray coordinates = new JSONArray();
             for (float t : pose.getTranslation()) {
                 MainActivity.add(coordinates, t);
@@ -159,30 +183,34 @@ final class VisualCapture implements GLSurfaceView.Renderer {
             }
             MainActivity.put(payload, "pose", coordinates);
             if (depthSupported) {
-                readDepth(frame, pose, points);
+                putSourceTimestamp(payload, "depth_timestamp_ns", readDepth(frame, pose, points));
             }
             if (points.length() > 0) {
                 MainActivity.put(payload, "source", "arcore_depth");
                 status = "Tracking · " + points.length() + " raw depth points";
             } else {
-                readSparse(frame, points);
+                putSourceTimestamp(payload, "pointcloud_timestamp_ns", readSparse(frame, worldToOrigin, points));
                 status = "Tracking · " + points.length() + " sparse points"
                         + (depthSupported ? " · waiting for fresh depth" : " · depth unavailable");
             }
-        } else {
+        } else if (!failed) {
             status = "Tracking " + tracking.name().toLowerCase(java.util.Locale.ROOT);
         }
         MainActivity.put(payload, "points", points);
         return payload;
     }
 
-    private void readDepth(Frame frame, Pose pose, JSONArray points) {
+    static Pose worldToOrigin(Pose originWorld) {
+        return originWorld.inverse();
+    }
+
+    private long readDepth(Frame frame, Pose cameraToOrigin, JSONArray points) {
         try (Image depth = frame.acquireRawDepthImage16Bits();
              Image confidence = frame.acquireRawDepthConfidenceImage()) {
             if (depth.getTimestamp() == lastDepthTimestamp || depth.getWidth() != confidence.getWidth()
                     || depth.getHeight() != confidence.getHeight()
                     || depth.getTimestamp() != confidence.getTimestamp()) {
-                return;
+                return -1;
             }
             lastDepthTimestamp = depth.getTimestamp();
 
@@ -209,21 +237,30 @@ final class VisualCapture implements GLSurfaceView.Renderer {
                     float z = mm / 1000f;
                     float cameraX = (x - center[0] * sx) * z / (focal[0] * sx);
                     float cameraY = (center[1] * sy - y) * z / (focal[1] * sy);
-                    float[] world = pose.transformPoint(new float[]{cameraX, cameraY, -z});
-                    point(points, world[0], world[1], world[2], conf / 255f);
+                    float[] local = cameraToOrigin.transformPoint(new float[]{cameraX, cameraY, -z});
+                    point(points, local[0], local[1], local[2], conf / 255f);
                 }
             }
+            return points.length() > 0 ? depth.getTimestamp() : -1;
         } catch (NotYetAvailableException ignored) {
-            // Depth is optional per frame.
+            return -1;
         }
     }
 
-    private static void readSparse(Frame frame, JSONArray points) {
+    private static long readSparse(Frame frame, Pose worldToOrigin, JSONArray points) {
         try (PointCloud cloud = frame.acquirePointCloud()) {
             FloatBuffer values = cloud.getPoints();
             while (values.remaining() >= 4 && points.length() < 3000) {
-                point(points, values.get(), values.get(), values.get(), values.get());
+                float[] local = worldToOrigin.transformPoint(new float[]{values.get(), values.get(), values.get()});
+                point(points, local[0], local[1], local[2], values.get());
             }
+            return cloud.getTimestamp();
+        }
+    }
+
+    private static void putSourceTimestamp(JSONObject payload, String key, long timestamp) {
+        if (timestamp >= 0 && timestamp <= (1L << 53) - 1) {
+            MainActivity.put(payload, key, timestamp);
         }
     }
 
