@@ -1,0 +1,17 @@
+# Capture protocol v1
+
+HTTP JSON on port 8765. USB: `adb reverse tcp:8765 tcp:8765`, app URL `http://127.0.0.1:8765`. LAN is explicit opt-in and trusted-network only until TLS pairing exists. All /api endpoints except /api/health require `Authorization: Bearer <local token>`. Dashboard asks for token; never embeds it in shipped HTML or URL.
+
+POST /api/sessions with {"device":{...capabilities...}} returns {"id":"uuid"}.
+
+POST /api/sessions/{id}/packets with JSON object:
+
+```json
+{"sequence":0,"timestamp_ns":123456789,"tracking":"TRACKING","pose":[0,0,0,0,0,0,1],"points":[[1,2,-3,0.9]],"sensors":[{"type":"accelerometer","timestamp_ns":123,"values":[0,9.81,0]}],"wifi":[{"bssid_hash":"session-salted-sha256","rssi":-55,"frequency":5200}],"source":"arcore_depth"}
+```
+
+Response {"accepted":true,"sequence":0,"duplicate":false}. Sequence starts 0, strictly contiguous per session; a retry with identical body is idempotent, conflicting duplicates or gaps rejected (409). App retries the same payload and never discards an unacknowledged packet silently. Bounded queue reports dropped data visibly. Max request 8 MiB and 50,000 points per packet. Timestamps are Android monotonic nanoseconds, pose is ARCore translation xyz plus quaternion xyzw, world coordinates metres, right-handed Y up, camera forward -Z. Point confidence range 0..1. Only TRACKING contributes points. Sparse and depth points are already transformed into ARCore world coordinates by app. Sequence and timestamps must fit safe JSON integer representation; nanosecond Android uptime typically does.
+
+GET /api/sessions -> {"sessions":[...]}; GET /api/sessions/{id} -> stats; GET /api/sessions/{id}/points -> {"points":[[x,y,z,confidence],...]}; POST /api/sessions/{id}/finish finalizes capture. GET /api/sessions/{id}/export?format=ply|obj|svg downloads measured cloud, coarse surface or exploratory floor projection. Server records raw packets, metadata and fusion products locally under ignored data/. No cloud dependency.
+
+Radio observations are optional supporting data; they are not used as geometry. source is arcore_sparse or arcore_depth or sensor_only. Capability manifest must distinguish supported, unavailable, and permission denied. Unsupported depth falls back to sparse points. Recreated ARCore sessions require a new server session because world origin may change.

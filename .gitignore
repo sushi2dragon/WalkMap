@@ -1,0 +1,14 @@
+.venv/
+.tools/
+.gradle/
+**/build/
+local.properties
+data/
+exports/
+*.apk
+*.log
+__pycache__/
+.pytest_cache/
+*.pyc
+.env
+planning/private-*
