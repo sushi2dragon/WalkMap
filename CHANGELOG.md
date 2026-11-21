@@ -1,2 +1,3 @@
 GPT: Initialized WalkMap with project goal, staged delivery gates, and capture protocol; files edited: ".gitignore","README.md","planning/PLAN.md","planning/PROTOCOL.md","planning/AGENTS.md"; Changes committed: commit 9f15478
-GPT: Prioritized radio-only feasibility and documented connected A17 capabilities, research constraints and hardware experiment; files edited: "planning/PLAN.md","planning/FEASIBILITY.md","planning/DEVICE.md"; Yet to be Committed
+GPT: Prioritized radio-only feasibility and documented connected A17 capabilities, research constraints and hardware experiment; files edited: "planning/PLAN.md","planning/FEASIBILITY.md","planning/DEVICE.md"; Changes committed: commit 3f1e56a
+GPT: Added local build, storage guard, USB pairing and receiver launch scripts; files edited: "scripts/build-android.ps1","scripts/connect-phone.ps1","scripts/start-server.ps1","scripts/check-storage.ps1","scripts/inspect-phone.ps1","planning/SETUP.md"; Yet to be Committed
