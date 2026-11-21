@@ -34,10 +34,17 @@
         <h3>Optional visual fallback</h3>
         <canvas id="cloud" width="900" height="540" aria-label="Projected measured point cloud"></canvas>
         <p id="sample"></p>
-        <div class="actions">
+        <div class="actions" role="group" aria-label="Point cloud view">
+          <button type="button" id="cloud-raw" aria-pressed="true">Raw fused cloud</button>
+          <button type="button" id="cleanup-preview" aria-pressed="false">Cleaned cloud</button>
           <button type="button" id="rotate">Rotate view</button>
+        </div>
+        <p id="cleanup-status" role="status"></p>
+        <div class="actions">
           <button type="button" data-export="ply">Download measured PLY</button>
+          <button type="button" data-export="cleaned_ply">Download cleaned PLY</button>
           <button type="button" data-export="obj">Download coarse voxel OBJ</button>
+          <button type="button" data-export="cleaned_obj">Download cleaned coarse voxel OBJ</button>
           <button type="button" data-export="svg">Download exploratory X–Z SVG</button>
         </div>
         <p>OBJ shows occupied voxel faces. SVG projects observations onto the floor plane.</p>

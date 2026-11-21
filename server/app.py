@@ -3,6 +3,7 @@
 import hmac
 import os
 import sqlite3
+from dataclasses import asdict
 from pathlib import Path
 from uuid import UUID
 
@@ -11,6 +12,10 @@ from fastapi.responses import FileResponse, JSONResponse, Response, StreamingRes
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
+from .cleanup import (
+    DEFAULT_CONFIDENCE, DEFAULT_MIN_NEIGHBORS, DEFAULT_RADIUS_METRES, MAX_CLEANUP_POINTS,
+    CleanupSettings, clean_points, cleaned_ply,
+)
 from .exports import projection_svg, voxel_obj
 from .protocol import MAX_BODY, FingerprintQuery, Packet, Reference, SessionCreate
 from .store import Store
@@ -138,9 +143,48 @@ def create_app(data_dir: Path | None = None, token: str | None = None):
         query, _ = await read_json(request, FingerprintQuery, 256 * 1024)
         return await run_in_threadpool(store.locate, str(session_id), query)
 
+    def cleanup_settings(
+        confidence: float = Query(DEFAULT_CONFIDENCE, ge=0, le=1),
+        radius_metres: float = Query(DEFAULT_RADIUS_METRES, ge=0.05, le=0.30),
+        min_neighbors: int = Query(DEFAULT_MIN_NEIGHBORS, ge=1, le=16),
+    ):
+        return CleanupSettings(confidence, radius_metres, min_neighbors)
+
+    def cleanup_snapshot(session_id, settings):
+        rows, _ = store.points(session_id, MAX_CLEANUP_POINTS + 1, include_cells=True)
+        if not rows:
+            raise HTTPException(409, "No geometric observations to clean")
+        if len(rows) > MAX_CLEANUP_POINTS:
+            raise HTTPException(422, "Cleanup is limited to 50,000 fused points")
+        return clean_points(rows, settings)
+
+    @api.get("/sessions/{session_id}/cleanup")
+    def cleanup(
+        session_id: UUID,
+        include_points: bool = False,
+        settings: CleanupSettings = Depends(cleanup_settings),
+    ):
+        retained, counts = cleanup_snapshot(str(session_id), settings)
+        result = {**counts, "parameters": asdict(settings)}
+        if include_points:
+            result["filtered_points"] = [point[:4] for point in retained]
+        return result
+
     @api.get("/sessions/{session_id}/export")
-    def export(session_id: UUID, format: str = Query("ply", pattern="^(ply|obj|svg)$")):
+    def export(
+        session_id: UUID,
+        format: str = Query("ply", pattern="^(ply|obj|svg|cleaned_ply|cleaned_obj)$"),
+        settings: CleanupSettings = Depends(cleanup_settings),
+    ):
         key = str(session_id)
+        if format in ("cleaned_ply", "cleaned_obj"):
+            retained, _ = cleanup_snapshot(key, settings)
+            if not retained:
+                raise HTTPException(409, "Cleanup retained no points with these parameters")
+            extension = format.removeprefix("cleaned_")
+            headers = {"Content-Disposition": f'attachment; filename="walkmap-{key}-cleaned.{extension}"'}
+            data = cleaned_ply(retained) if extension == "ply" else voxel_obj([point[4:] for point in retained])
+            return StreamingResponse(data, media_type="application/octet-stream", headers=headers)
         summary = store.detail(key)
         if not summary["fused_points"]:
             raise HTTPException(409, "No geometric observations to export")
