@@ -229,6 +229,25 @@ class RecordingTests(unittest.TestCase):
         self.assertEqual(self.client.get(self.path + "/frames/0").content, image_bytes(colors[0]))
 
     @unittest.skipUnless(FFMPEG and FFPROBE, "Encoder path requires FFmpeg and ffprobe")
+    def test_missing_cache_rebuilds_and_worker_start_failure_releases_slot(self):
+        self.ingest(camera_packet(0, SECOND, self.jpeg))
+        self.finish()
+        with patch("server.video.threading.Thread") as worker:
+            worker.return_value.start.side_effect = RuntimeError("thread unavailable")
+            self.assertEqual(self.client.post(self.path + "/video").status_code, 503)
+        self.assertEqual(self.client.post(self.path + "/video").status_code, 202)
+        self.video_state("ready")
+        # Cache relocation must not leave the in-memory ready state authoritative.
+        for cached in (self.directory / "video-cache").iterdir():
+            cached.unlink()
+        self.assertEqual(self.client.get(self.path + "/video").json()["status"], "not_built")
+        self.assertEqual(self.client.get(self.path + "/video/file").status_code, 409)
+        self.assertEqual(self.client.get(self.path + "/video/timeline").status_code, 409)
+        self.assertEqual(self.client.post(self.path + "/video").status_code, 202)
+        self.video_state("ready")
+        self.assertEqual(self.client.get(self.path + "/frames/0").content, self.jpeg)
+
+    @unittest.skipUnless(FFMPEG and FFPROBE, "Encoder path requires FFmpeg and ffprobe")
     def test_encoder_failure_and_cache_quota_keep_durable_jpeg(self):
         self.ingest(camera_packet(0, SECOND, self.jpeg))
         self.finish()

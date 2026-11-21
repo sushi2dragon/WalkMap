@@ -43,7 +43,7 @@ class VideoJobs:
         if video.is_file() and timeline.is_file():
             return {"status": "ready", "frame_count": count, "bytes": video.stat().st_size}
         with self.lock:
-            if session_id in self.states:
+            if session_id in self.states and self.states[session_id]["status"] != "ready":
                 return {**self.states[session_id], "frame_count": count}
         return {"status": "not_built", "frame_count": count,
                 "reason": "Finish capture before building" if not summary["finished"] else "Sampled preview video can be built locally"}
@@ -63,7 +63,13 @@ class VideoJobs:
                 raise HTTPException(409, "Another video build is running")
             self.busy = True
             self.states[session_id] = {"status": "building"}
-        threading.Thread(target=self._run, args=(session_id,), daemon=True, name="walkmap-video").start()
+        try:
+            threading.Thread(target=self._run, args=(session_id,), daemon=True, name="walkmap-video").start()
+        except RuntimeError as exc:
+            with self.lock:
+                self.busy = False
+                self.states.pop(session_id, None)
+            raise HTTPException(503, "Video worker could not start; retry the build") from exc
         return {"status": "building", "frame_count": state["frame_count"]}
 
     @staticmethod
