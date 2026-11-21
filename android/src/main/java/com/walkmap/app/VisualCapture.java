@@ -1,0 +1,258 @@
+package com.walkmap.app;
+
+import android.media.Image;
+import android.opengl.GLES11Ext;
+import android.opengl.GLES20;
+import android.opengl.GLSurfaceView;
+import android.os.SystemClock;
+
+import com.google.ar.core.CameraIntrinsics;
+import com.google.ar.core.Coordinates2d;
+import com.google.ar.core.Frame;
+import com.google.ar.core.PointCloud;
+import com.google.ar.core.Pose;
+import com.google.ar.core.Session;
+import com.google.ar.core.TrackingState;
+import com.google.ar.core.exceptions.NotYetAvailableException;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.FloatBuffer;
+import java.util.concurrent.atomic.AtomicReference;
+
+import javax.microedition.khronos.egl.EGLConfig;
+import javax.microedition.khronos.opengles.GL10;
+
+final class VisualCapture implements GLSurfaceView.Renderer {
+    private final Session session;
+    private final boolean depthSupported;
+    private final int rotation;
+    private final AtomicReference<JSONObject> latest = new AtomicReference<>();
+    private final FloatBuffer quad = buffer();
+    private final FloatBuffer uv = buffer();
+    private int width;
+    private int height;
+    private int texture;
+    private int program;
+    private long lastSampleMs = -1000;
+    private long lastDepthTimestamp = -1;
+    volatile String status = "Starting camera";
+    volatile boolean failed;
+
+    VisualCapture(Session session, boolean depthSupported, int rotation) {
+        this.session = session;
+        this.depthSupported = depthSupported;
+        this.rotation = rotation;
+        quad.put(new float[]{-1, -1, 1, -1, -1, 1, 1, 1}).rewind();
+    }
+
+    JSONObject take() {
+        return latest.getAndSet(null);
+    }
+
+    @Override
+    public void onSurfaceCreated(GL10 unused, EGLConfig config) {
+        try {
+            int[] names = new int[1];
+            GLES20.glGenTextures(1, names, 0);
+            texture = names[0];
+            GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texture);
+            GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR);
+            GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR);
+            GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE);
+            GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE);
+            session.setCameraTextureName(texture);
+            program = GLES20.glCreateProgram();
+            GLES20.glAttachShader(program, compile(GLES20.GL_VERTEX_SHADER,
+                    "attribute vec2 position; attribute vec2 texCoord; varying vec2 uv;"
+                            + "void main() { gl_Position = vec4(position, 0., 1.); uv = texCoord; }"));
+            GLES20.glAttachShader(program, compile(GLES20.GL_FRAGMENT_SHADER,
+                    "#extension GL_OES_EGL_image_external : require\n"
+                            + "precision mediump float; varying vec2 uv; uniform samplerExternalOES camera;"
+                            + "void main() { gl_FragColor = texture2D(camera, uv); }"));
+            GLES20.glLinkProgram(program);
+            int[] linked = new int[1];
+            GLES20.glGetProgramiv(program, GLES20.GL_LINK_STATUS, linked, 0);
+            if (linked[0] == 0) {
+                throw new IllegalStateException("Unable to link camera preview");
+            }
+        } catch (RuntimeException e) {
+            fail(e);
+        }
+    }
+
+    @Override
+    public void onSurfaceChanged(GL10 unused, int width, int height) {
+        this.width = width;
+        this.height = height;
+        GLES20.glViewport(0, 0, width, height);
+        session.setDisplayGeometry(rotation, width, height);
+    }
+
+    @Override
+    public void onDrawFrame(GL10 unused) {
+        if (failed || width == 0 || height == 0) {
+            return;
+        }
+        try {
+            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
+            Frame frame = session.update();
+            if (frame.getTimestamp() == 0) {
+                return;
+            }
+            drawPreview(frame);
+            long now = SystemClock.elapsedRealtime();
+            if (now - lastSampleMs >= 1000 && latest.get() == null) {
+                lastSampleMs = now;
+                latest.set(sample(frame));
+            }
+        } catch (Exception e) {
+            fail(e);
+        }
+    }
+
+    private void fail(Exception e) {
+        status = "Camera stopped (" + e.getClass().getSimpleName() + ")";
+        failed = true;
+    }
+
+    private void drawPreview(Frame frame) {
+        quad.rewind();
+        uv.rewind();
+        frame.transformCoordinates2d(Coordinates2d.OPENGL_NORMALIZED_DEVICE_COORDINATES,
+                quad, Coordinates2d.TEXTURE_NORMALIZED, uv);
+        quad.rewind();
+        uv.rewind();
+        GLES20.glUseProgram(program);
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texture);
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(program, "camera"), 0);
+        int position = GLES20.glGetAttribLocation(program, "position");
+        int texCoord = GLES20.glGetAttribLocation(program, "texCoord");
+        GLES20.glEnableVertexAttribArray(position);
+        GLES20.glEnableVertexAttribArray(texCoord);
+        GLES20.glVertexAttribPointer(position, 2, GLES20.GL_FLOAT, false, 0, quad);
+        GLES20.glVertexAttribPointer(texCoord, 2, GLES20.GL_FLOAT, false, 0, uv);
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
+        GLES20.glDisableVertexAttribArray(position);
+        GLES20.glDisableVertexAttribArray(texCoord);
+    }
+
+    private JSONObject sample(Frame frame) {
+        JSONObject payload = new JSONObject();
+        TrackingState tracking = frame.getCamera().getTrackingState();
+        MainActivity.put(payload, "timestamp_ns", SystemClock.elapsedRealtimeNanos());
+        MainActivity.put(payload, "tracking", tracking.name());
+        MainActivity.put(payload, "source", "arcore_sparse");
+        JSONArray points = new JSONArray();
+        if (tracking == TrackingState.TRACKING) {
+            Pose pose = frame.getCamera().getPose();
+            JSONArray coordinates = new JSONArray();
+            for (float t : pose.getTranslation()) {
+                MainActivity.add(coordinates, t);
+            }
+            for (float q : pose.getRotationQuaternion()) {
+                MainActivity.add(coordinates, q);
+            }
+            MainActivity.put(payload, "pose", coordinates);
+            if (depthSupported) {
+                readDepth(frame, pose, points);
+            }
+            if (points.length() > 0) {
+                MainActivity.put(payload, "source", "arcore_depth");
+                status = "Tracking · " + points.length() + " raw depth points";
+            } else {
+                readSparse(frame, points);
+                status = "Tracking · " + points.length() + " sparse points"
+                        + (depthSupported ? " · waiting for fresh depth" : " · depth unavailable");
+            }
+        } else {
+            status = "Tracking " + tracking.name().toLowerCase(java.util.Locale.ROOT);
+        }
+        MainActivity.put(payload, "points", points);
+        return payload;
+    }
+
+    private void readDepth(Frame frame, Pose pose, JSONArray points) {
+        try (Image depth = frame.acquireRawDepthImage16Bits();
+             Image confidence = frame.acquireRawDepthConfidenceImage()) {
+            if (depth.getTimestamp() == lastDepthTimestamp || depth.getWidth() != confidence.getWidth()
+                    || depth.getHeight() != confidence.getHeight()
+                    || depth.getTimestamp() != confidence.getTimestamp()) {
+                return;
+            }
+            lastDepthTimestamp = depth.getTimestamp();
+
+            CameraIntrinsics intrinsics = frame.getCamera().getTextureIntrinsics();
+            int[] size = intrinsics.getImageDimensions();
+            float[] focal = intrinsics.getFocalLength();
+            float[] center = intrinsics.getPrincipalPoint();
+            float sx = (float) depth.getWidth() / size[0];
+            float sy = (float) depth.getHeight() / size[1];
+            Image.Plane depthPlane = depth.getPlanes()[0];
+            Image.Plane confidencePlane = confidence.getPlanes()[0];
+            ByteBuffer depthBytes = depthPlane.getBuffer().order(ByteOrder.LITTLE_ENDIAN);
+            ByteBuffer confidenceBytes = confidencePlane.getBuffer();
+            int step = Math.max(2, Math.max(depth.getWidth(), depth.getHeight()) / 80);
+            for (int y = 0; y < depth.getHeight(); y += step) {
+                for (int x = 0; x < depth.getWidth(); x += step) {
+                    int depthIndex = y * depthPlane.getRowStride() + x * depthPlane.getPixelStride();
+                    int confidenceIndex = y * confidencePlane.getRowStride() + x * confidencePlane.getPixelStride();
+                    int mm = depthBytes.getShort(depthIndex) & 0xffff;
+                    int conf = confidenceBytes.get(confidenceIndex) & 0xff;
+                    if (mm == 0 || conf < 64) {
+                        continue;
+                    }
+                    float z = mm / 1000f;
+                    float cameraX = (x - center[0] * sx) * z / (focal[0] * sx);
+                    float cameraY = (center[1] * sy - y) * z / (focal[1] * sy);
+                    float[] world = pose.transformPoint(new float[]{cameraX, cameraY, -z});
+                    point(points, world[0], world[1], world[2], conf / 255f);
+                }
+            }
+        } catch (NotYetAvailableException ignored) {
+            // Depth is optional per frame.
+        }
+    }
+
+    private static void readSparse(Frame frame, JSONArray points) {
+        try (PointCloud cloud = frame.acquirePointCloud()) {
+            FloatBuffer values = cloud.getPoints();
+            while (values.remaining() >= 4 && points.length() < 3000) {
+                point(points, values.get(), values.get(), values.get(), values.get());
+            }
+        }
+    }
+
+    private static void point(JSONArray points, float x, float y, float z, float confidence) {
+        if (!Float.isFinite(x) || !Float.isFinite(y) || !Float.isFinite(z)
+                || !Float.isFinite(confidence) || confidence < 0 || confidence > 1) {
+            return;
+        }
+        JSONArray item = new JSONArray();
+        MainActivity.add(item, x);
+        MainActivity.add(item, y);
+        MainActivity.add(item, z);
+        MainActivity.add(item, confidence);
+        points.put(item);
+    }
+
+    private static FloatBuffer buffer() {
+        return ByteBuffer.allocateDirect(8 * Float.BYTES).order(ByteOrder.nativeOrder()).asFloatBuffer();
+    }
+
+    private static int compile(int type, String code) {
+        int shader = GLES20.glCreateShader(type);
+        GLES20.glShaderSource(shader, code);
+        GLES20.glCompileShader(shader);
+        int[] result = new int[1];
+        GLES20.glGetShaderiv(shader, GLES20.GL_COMPILE_STATUS, result, 0);
+        if (result[0] == 0) {
+            throw new IllegalStateException("Unable to compile camera preview shader");
+        }
+        return shader;
+    }
+}
