@@ -2,6 +2,8 @@ package com.walkmap.app;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 import java.nio.ByteBuffer;
 
@@ -62,5 +64,16 @@ public final class CameraPixelsTest {
         assertEquals(90, CameraPixels.clockwiseRotation(0, 1));
         assertEquals(180, CameraPixels.clockwiseRotation(-1, 0));
         assertEquals(270, CameraPixels.clockwiseRotation(0, -1));
+    }
+
+    @Test
+    public void cropMayMovePrincipalPointOutsideEncodedImage() {
+        CameraPixels.Crop crop = new CameraPixels.Crop(300, 100, 640, 360);
+        CameraPixels.Size size = CameraPixels.fit(crop, 640);
+        assertFalse(CameraPixels.validIntrinsics(
+                CameraPixels.intrinsics(new float[]{550, 550}, new float[]{299, 280}, crop, size), size));
+        assertFalse(CameraPixels.validIntrinsics(new double[]{550, 550, 320, 360}, size));
+        assertFalse(CameraPixels.validIntrinsics(new double[]{Double.POSITIVE_INFINITY, 550, 320, 180}, size));
+        assertTrue(CameraPixels.validIntrinsics(new double[]{550, 550, 320, 180}, size));
     }
 }

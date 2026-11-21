@@ -59,6 +59,13 @@ final class CameraPixels {
                 (center[1] - crop.top + .5) * sy - .5};
     }
 
+    static boolean validIntrinsics(double[] calibration, Size size) {
+        return calibration[0] > 0 && calibration[0] <= 10_000
+                && calibration[1] > 0 && calibration[1] <= 10_000
+                && calibration[2] >= 0 && calibration[2] < size.width
+                && calibration[3] >= 0 && calibration[3] < size.height;
+    }
+
     static int clockwiseRotation(float dx, float dy) {
         return Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 0 : 180) : (dy > 0 ? 90 : 270);
     }

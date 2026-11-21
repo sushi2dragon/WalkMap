@@ -16,6 +16,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicLong;
@@ -55,10 +56,14 @@ final class CameraRecorder {
                 return null;
             }
             CameraPixels.Size size = CameraPixels.fit(crop, MAX_SIDE);
-            Image.Plane[] planes = image.getPlanes();
-            byte[] nv21 = CameraPixels.nv21(plane(planes[0]), plane(planes[1]), plane(planes[2]), crop, size);
             double[] calibration = CameraPixels.intrinsics(intrinsics.getFocalLength(),
                     intrinsics.getPrincipalPoint(), crop, size);
+            if (!CameraPixels.validIntrinsics(calibration, size)) {
+                dropped.incrementAndGet();
+                return null;
+            }
+            Image.Plane[] planes = image.getPlanes();
+            byte[] nv21 = CameraPixels.nv21(plane(planes[0]), plane(planes[1]), plane(planes[2]), crop, size);
             float[] view = new float[4];
             frame.transformCoordinates2d(Coordinates2d.IMAGE_NORMALIZED,
                     new float[]{.5f, .5f, .75f, .5f}, Coordinates2d.VIEW, view);
@@ -73,46 +78,54 @@ final class CameraRecorder {
     }
 
     void encode(FrameCopy frame, JSONObject packet) {
+        encode(packet, () -> cameraJson(frame));
+    }
+
+    void encode(JSONObject packet, Callable<JSONObject> encodeImage) {
         busy = true;
         encoder.execute(() -> {
-            boolean published = false;
             try {
-                int width = frame.size.width();
-                int height = frame.size.height();
-                ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-                YuvImage image = new YuvImage(frame.nv21, ImageFormat.NV21, width, height, null);
-                if (!image.compressToJpeg(new Rect(0, 0, width, height), 65, bytes)
-                        || bytes.size() == 0 || bytes.size() > MAX_JPEG_BYTES) {
-                    return;
-                }
-                JSONObject camera = new JSONObject();
-                MainActivity.put(camera, "jpeg_base64", Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP));
-                MainActivity.put(camera, "width", width);
-                MainActivity.put(camera, "height", height);
-                JSONArray calibration = new JSONArray();
-                for (double value : frame.calibration) {
-                    calibration.put(value);
-                }
-                MainActivity.put(camera, "intrinsics", calibration);
-                MainActivity.put(camera, "image_timestamp_ns", frame.imageTime);
-                MainActivity.put(camera, "capture_timestamp_ns", frame.captureTime);
-                if (safeTime(frame.cameraTime)) {
-                    MainActivity.put(camera, "android_camera_timestamp_ns", frame.cameraTime);
-                }
-                MainActivity.put(camera, "rotation_degrees", frame.rotation);
-                MainActivity.put(packet, "camera_frame", camera);
-                encoded.incrementAndGet();
-                published = true;
-                ready.set(packet);
-            } catch (Exception ignored) {
-                // An encoding failure counts as a dropped sampled frame.
-            } finally {
-                if (!published) {
+                JSONObject camera = encodeImage.call();
+                if (camera == null) {
                     dropped.incrementAndGet();
-                    busy = false;
+                } else {
+                    packet.put("camera_frame", camera);
+                    encoded.incrementAndGet();
                 }
+            } catch (Exception ignored) {
+                dropped.incrementAndGet();
+            } finally {
+                // Publish the pose and any geometry even if encoding the optional image failed.
+                ready.set(packet);
             }
         });
+    }
+
+    private static JSONObject cameraJson(FrameCopy frame) throws org.json.JSONException {
+        int width = frame.size.width();
+        int height = frame.size.height();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        YuvImage image = new YuvImage(frame.nv21, ImageFormat.NV21, width, height, null);
+        if (!image.compressToJpeg(new Rect(0, 0, width, height), 65, bytes)
+                || bytes.size() == 0 || bytes.size() > MAX_JPEG_BYTES) {
+            return null;
+        }
+        JSONObject camera = new JSONObject();
+        camera.put("jpeg_base64", Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP));
+        camera.put("width", width);
+        camera.put("height", height);
+        JSONArray calibration = new JSONArray();
+        for (double value : frame.calibration) {
+            calibration.put(value);
+        }
+        camera.put("intrinsics", calibration);
+        camera.put("image_timestamp_ns", frame.imageTime);
+        camera.put("capture_timestamp_ns", frame.captureTime);
+        if (safeTime(frame.cameraTime)) {
+            camera.put("android_camera_timestamp_ns", frame.cameraTime);
+        }
+        camera.put("rotation_degrees", frame.rotation);
+        return camera;
     }
 
     JSONObject take() {
