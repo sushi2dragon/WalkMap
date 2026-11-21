@@ -45,6 +45,12 @@ class Store:
                     PRIMARY KEY (session_id, i, j, k)
                 ) WITHOUT ROWID;
                 CREATE INDEX IF NOT EXISTS packets_with_wifi ON packets (session_id, sequence) WHERE wifi <> '[]';
+                CREATE TABLE IF NOT EXISTS camera_frames (
+                    session_id TEXT NOT NULL, sequence INTEGER NOT NULL,
+                    capture_timestamp_ns INTEGER NOT NULL, jpeg_bytes INTEGER NOT NULL,
+                    PRIMARY KEY (session_id, sequence),
+                    FOREIGN KEY (session_id, sequence) REFERENCES packets(session_id, sequence)
+                ) WITHOUT ROWID;
                 CREATE TABLE IF NOT EXISTS radio_references (
                     session_id TEXT NOT NULL, sequence INTEGER NOT NULL,
                     x REAL NOT NULL, y REAL NOT NULL, z REAL NOT NULL,
@@ -84,6 +90,7 @@ class Store:
         reference_count = db.execute(
             "SELECT count(*) FROM radio_references WHERE session_id = ?", (session_id,)
         ).fetchone()[0]
+        frames = db.execute("SELECT count(*), coalesce(sum(jpeg_bytes),0) FROM camera_frames WHERE session_id=?", (session_id,)).fetchone()
         return {
             **dict(row),
             "device": json.loads(row["device"]),
@@ -91,6 +98,8 @@ class Store:
             "packets": row["next_sequence"],
             "fused_points": point_count,
             "radio_references": reference_count,
+            "recorded_frames": frames[0],
+            "recorded_jpeg_bytes": frames[1],
             "geometry": "measured_visual_fallback" if point_count else "no_geometric_observations",
         }
 
@@ -122,6 +131,10 @@ class Store:
                 raise HTTPException(409, "Session is finished")
             if sequence != session["next_sequence"]:
                 raise HTTPException(409, {"message": "Sequence gap", "expected_sequence": session["next_sequence"]})
+            if packet.camera_frame is not None:
+                latest = db.execute("SELECT capture_timestamp_ns FROM camera_frames WHERE session_id=? ORDER BY sequence DESC LIMIT 1", (session_id,)).fetchone()
+                if latest and packet.camera_frame.capture_timestamp_ns <= latest[0]:
+                    raise HTTPException(409, "Camera acquisition times must increase within a session")
             wifi = [observation.model_dump(exclude_none=True) for observation in packet.wifi]
             for observation in wifi:
                 stamp = observation.get("timestamp_ns")
@@ -131,6 +144,12 @@ class Store:
             db.execute("INSERT INTO packets VALUES (?,?,?,?,?,?)", (
                 session_id, sequence, digest, body, json.dumps(wifi), packet.timestamp_ns,
             ))
+            if packet.camera_frame is not None:
+                encoded = packet.camera_frame.jpeg_base64
+                jpeg_size = len(encoded) * 3 // 4 - len(encoded) + len(encoded.rstrip("="))
+                db.execute("INSERT INTO camera_frames VALUES (?,?,?,?)", (
+                    session_id, sequence, packet.camera_frame.capture_timestamp_ns, jpeg_size,
+                ))
             visual = packet.source != "sensor_only"
             points = packet.points if visual and packet.tracking == "TRACKING" else []
             db.executemany("""

@@ -1,9 +1,13 @@
 """Bounded types for the on-wire capture protocol."""
 
 import json
+import base64
+import binascii
+from io import BytesIO
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+from PIL import Image, UnidentifiedImageError
 
 MAX_BODY = 8 * 1024 * 1024
 SafeInteger = Annotated[int, Field(strict=True, ge=0, le=2**53 - 1)]
@@ -44,6 +48,36 @@ class Wifi(StrictModel):
     age_ms: SafeInteger | None = None
 
 
+class CameraFrame(StrictModel):
+    jpeg_base64: Annotated[str, Field(max_length=699052)]
+    width: Annotated[int, Field(ge=2, le=1280)]
+    height: Annotated[int, Field(ge=2, le=1280)]
+    intrinsics: tuple[Coordinate, Coordinate, Coordinate, Coordinate]
+    image_timestamp_ns: SafeInteger
+    capture_timestamp_ns: SafeInteger
+    android_camera_timestamp_ns: SafeInteger | None = None
+    rotation_degrees: Literal[0, 90, 180, 270]
+
+    @model_validator(mode="after")
+    def valid_jpeg(self):
+        fx, fy, cx, cy = self.intrinsics
+        if self.width * self.height > 1228800 or fx <= 0 or fy <= 0 or not (
+            0 <= cx < self.width and 0 <= cy < self.height
+        ):
+            raise ValueError("Invalid image dimensions or intrinsics")
+        try:
+            raw = base64.b64decode(self.jpeg_base64, validate=True)
+            if len(raw) > 512 * 1024:
+                raise ValueError("JPEG exceeds 512 KiB")
+            with Image.open(BytesIO(raw)) as image:
+                if image.format != "JPEG" or image.size != (self.width, self.height) or image.mode not in ("RGB", "L"):
+                    raise ValueError("JPEG header disagrees with frame metadata")
+                image.load()
+        except (binascii.Error, OSError, UnidentifiedImageError, Image.DecompressionBombError) as exc:
+            raise ValueError("Invalid JPEG frame") from exc
+        return self
+
+
 class Packet(StrictModel):
     sequence: SafeInteger
     timestamp_ns: SafeInteger
@@ -52,6 +86,7 @@ class Packet(StrictModel):
     depth_timestamp_ns: SafeInteger | None = None
     pointcloud_timestamp_ns: SafeInteger | None = None
     coordinate_system: Literal["anchor_y_up"] | None = None
+    camera_frame: CameraFrame | None = None
     pose: Pose | None = None
     points: Annotated[list[Point], Field(max_length=50000)] = Field(default_factory=list)
     sensors: Annotated[list[Sensor], Field(max_length=10000)] = Field(default_factory=list)
@@ -63,12 +98,18 @@ class Packet(StrictModel):
         visual_timestamps = (self.frame_timestamp_ns, self.depth_timestamp_ns, self.pointcloud_timestamp_ns)
         if self.source == "sensor_only" and (
             self.points or self.pose is not None or self.coordinate_system is not None
+            or self.camera_frame is not None
             or any(stamp is not None for stamp in visual_timestamps)
         ):
             raise ValueError("sensor_only cannot carry visual observations or timestamps")
         if any(observation.timestamp_ns is not None and observation.timestamp_ns > self.timestamp_ns
                for observation in self.wifi):
             raise ValueError("scan timestamp cannot follow the packet timestamp")
+        if self.camera_frame is not None:
+            if self.frame_timestamp_ns is None or self.camera_frame.capture_timestamp_ns > self.timestamp_ns:
+                raise ValueError("Camera frame requires source time and acquisition before assembly")
+            if self.tracking == "TRACKING" and (self.pose is None or self.coordinate_system != "anchor_y_up"):
+                raise ValueError("Tracked camera frame requires its anchored pose")
         return self
 
 
