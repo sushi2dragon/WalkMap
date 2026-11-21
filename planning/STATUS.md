@@ -19,7 +19,7 @@ Usable artifacts: `android/build/outputs/apk/debug/WalkMap-debug.apk`; `exports/
 
 ## Next evidence gate
 
-Obtain a deliberate full-room survey and at least one independent measured length. Ask whether the prior survey covered the room or only a small area; that question is pending as of this checkpoint. Current data proves local surfaces, not room closure or an architectural floor plan. Quantify coverage, drift and dimensional error before presenting wall/room reconstruction as accurate.
+The operator clarified that the scan was a mostly stationary pan/tilt around most of the room; the wall behind them was unseen. Approximate mattress, wardrobe and door dimensions are recorded in ROOM_REFERENCES.md. The saved capture has no RGB video/keyframes and no validated object endpoints, so these dimensions cannot yet establish scale error. Next: synchronized RGB references and coverage feedback, then a translating multi-view survey including the hidden wall. Quantify coverage, drift and dimensional error before presenting architectural reconstruction as accurate.
 
 Next implementation slices: robust plane proposals with explicit unsupported regions, wall/opening topology, texture capture, and a persistent project-level radio map. Radio-only stock RSSI has no demonstrated building-geometry solution here. The radio-localisation baseline needs surveyed references and independent held-out passes, then project-stable identifiers and calibrated clock/pose association; current per-session hashes prevent cross-session place matching.
 
