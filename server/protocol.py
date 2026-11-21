@@ -48,6 +48,9 @@ class Packet(StrictModel):
     sequence: SafeInteger
     timestamp_ns: SafeInteger
     tracking: Literal["TRACKING", "PAUSED", "STOPPED", "NOT_AVAILABLE"] = "NOT_AVAILABLE"
+    frame_timestamp_ns: SafeInteger | None = None
+    depth_timestamp_ns: SafeInteger | None = None
+    pointcloud_timestamp_ns: SafeInteger | None = None
     pose: Pose | None = None
     points: Annotated[list[Point], Field(max_length=50000)] = Field(default_factory=list)
     sensors: Annotated[list[Sensor], Field(max_length=10000)] = Field(default_factory=list)
@@ -56,8 +59,11 @@ class Packet(StrictModel):
 
     @model_validator(mode="after")
     def geometry_provenance(self):
-        if self.source == "sensor_only" and (self.points or self.pose is not None):
-            raise ValueError("sensor_only cannot carry world points or a world pose")
+        visual_timestamps = (self.frame_timestamp_ns, self.depth_timestamp_ns, self.pointcloud_timestamp_ns)
+        if self.source == "sensor_only" and (
+            self.points or self.pose is not None or any(stamp is not None for stamp in visual_timestamps)
+        ):
+            raise ValueError("sensor_only cannot carry visual observations or timestamps")
         if any(observation.timestamp_ns is not None and observation.timestamp_ns > self.timestamp_ns
                for observation in self.wifi):
             raise ValueError("scan timestamp cannot follow the packet timestamp")

@@ -89,6 +89,7 @@ class ReceiverTests(unittest.TestCase):
         ])
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(self.ingest(1, tracking="TRACKING", points=[[1, 2, 3, 1]]).status_code, 422)
+        self.assertEqual(self.ingest(1, frame_timestamp_ns=100).status_code, 422)
         self.assertEqual(self.ingest(1, timestamp_ns=2**53).status_code, 422)
         self.assertEqual(self.ingest(1, source="arcore_sparse", points=[[1, 2, 3, 1.1]]).status_code, 422)
         self.assertEqual(self.ingest(1, wifi=[{"bssid_hash": "00:11:22:33:44:55",
@@ -104,6 +105,7 @@ class ReceiverTests(unittest.TestCase):
         paused = self.ingest(0, source="arcore_depth", tracking="PAUSED", points=[[99, 99, 99, 1]])
         self.assertEqual(paused.status_code, 200, paused.text)
         visual = self.ingest(1, source="arcore_depth", tracking="TRACKING", pose=[0, 0, 0, 0, 0, 0, 1],
+                             frame_timestamp_ns=7_000_999, depth_timestamp_ns=7_000_999,
                              points=[[.01, .02, .03, .5], [.03, .02, .03, .9], [.07, .02, .03, 1]])
         self.assertEqual(visual.status_code, 200, visual.text)
         summary = self.get().json()
