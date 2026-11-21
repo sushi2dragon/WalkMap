@@ -142,6 +142,7 @@ export class Playback {
   reset(id) {
     this.controller?.abort();
     this.packetRequest?.abort();
+    this.videoCheck?.abort();
     clearTimeout(this.timer);
     this.session = id;
     this.controller = new AbortController();
@@ -156,6 +157,7 @@ export class Playback {
     this.videoBusy = false;
     this.videoStatus = null;
     this.finished = false;
+    this.recordedFrames = 0;
     this.followVideo = false;
     this.sidecar = [];
     this.sidecarBySequence = new Map();
@@ -254,10 +256,11 @@ export class Playback {
   updateSession(session) {
     if (session.id !== this.session) return;
     if (session.next_sequence > this.offset && !this.hasMore && !this.paging) this.loadPage();
-    if (session.finished && !this.finished) {
-      this.finished = true;
-      if (this.videoStatus?.status === "not_built") this.showVideoStatus(this.videoStatus);
-    }
+    const firstFrame = this.recordedFrames === 0 && (session.recorded_frames ?? 0) > 0;
+    const justFinished = !this.finished && session.finished;
+    this.recordedFrames = session.recorded_frames ?? 0;
+    this.finished = session.finished;
+    if (firstFrame || justFinished) this.checkVideo();
   }
 
   setSensors() {
@@ -349,19 +352,24 @@ export class Playback {
     }
   }
 
-  async checkVideo() {
+  async checkVideo(message = "") {
     clearTimeout(this.timer);
     if (!this.session) return;
-    const { signal } = this.controller;
+    this.videoCheck?.abort();
+    this.videoCheck = new AbortController();
+    const { signal } = this.videoCheck;
     try {
       const status = await (await this.request(this.base + "/video", { signal })).json();
-      if (!signal.aborted) this.showVideoStatus(status);
+      if (!signal.aborted) this.showVideoStatus(status, message);
     } catch (error) {
-      if (!signal.aborted) this.videoFailure(error.message);
+      if (!signal.aborted) {
+        this.videoStatus = null;
+        this.videoFailure(message ? message + " " + error.message : error.message);
+      }
     }
   }
 
-  showVideoStatus(status) {
+  showVideoStatus(status, message = "") {
     this.videoStatus = status;
     const button = byId("video-build");
     const description = byId("video-status");
@@ -376,7 +384,8 @@ export class Playback {
       ready: "MP4 ready · " + (status.frame_count ?? "recorded") + " frames.",
       error: "The local video build failed.",
     };
-    description.textContent = (labels[status.status] ?? "Video status unavailable.") + reason;
+    description.textContent = (labels[status.status] ?? "Video status unavailable.") + reason
+      + (message ? " " + message : "");
     if (status.status === "building") this.timer = setTimeout(() => this.checkVideo(), 1500);
     if (this.videoUrl) this.describeVideo();
   }
@@ -392,10 +401,13 @@ export class Playback {
     if (this.videoBusy) return;
     const { signal } = this.controller;
     const base = this.base;
+    const loading = this.videoStatus?.status === "ready";
+    this.videoCheck?.abort();
+    clearTimeout(this.timer);
     this.videoBusy = true;
     byId("video-build").disabled = true;
     try {
-      if (this.videoStatus?.status === "ready") {
+      if (loading) {
         byId("video-status").textContent = "Loading local video…";
         const [timeline, movie] = await Promise.all([
           this.request(base + "/video/timeline", { signal }).then((response) => response.json()),
@@ -422,7 +434,10 @@ export class Playback {
         await this.checkVideo();
       }
     } catch (error) {
-      if (!signal.aborted) this.videoFailure(error.message);
+      if (!signal.aborted) {
+        if (loading) await this.checkVideo(error.message);
+        else this.videoFailure(error.message);
+      }
     } finally {
       if (!signal.aborted) {
         this.videoBusy = false;

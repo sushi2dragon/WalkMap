@@ -43,9 +43,10 @@ async function request(path, options = {}, token = state.token) {
   return response;
 }
 
-function postJson(path, body) {
+function postJson(path, body, signal) {
   return request(path, {
     method: "POST",
+    signal,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
@@ -259,39 +260,40 @@ byId("radio-next").addEventListener("click", () => {
 byId("reference").addEventListener("submit", async (event) => {
   event.preventDefault();
   const id = state.session;
+  const { signal } = state.sessionController;
   const form = new FormData(event.target);
   try {
     const result = await (await postJson(api + "/" + id + "/radio/references", {
       sequence: Number(form.get("sequence")),
       xyz: ["x", "y", "z"].map((axis) => Number(form.get(axis))),
-    })).json();
-    if (state.session === id) {
+    }, signal)).json();
+    if (!signal.aborted) {
       byId("match").textContent = "Saved known reference from packet " + result.reference_sequence + ".";
       refresh();
     }
   } catch (error) {
-    if (state.session === id) byId("match").textContent = error.message;
+    if (!signal.aborted) byId("match").textContent = error.message;
   }
 });
 
 byId("locate").addEventListener("submit", async (event) => {
   event.preventDefault();
   const id = state.session;
-  const token = state.token;
+  const { signal } = state.sessionController;
   const path = api + "/" + id + "/radio";
   const sequence = Number(new FormData(event.target).get("sequence"));
   try {
-    const result = await (await postJson(path + "/query", { sequence })).json();
+    const result = await (await postJson(path + "/query", { sequence }, signal)).json();
     const margin = result.next_match_margin_db === null
       ? "Only one eligible reference."
       : "Next match margin " + result.next_match_margin_db + " dB.";
-    if (state.session === id && state.token === token) {
+    if (!signal.aborted) {
       byId("match").textContent = "Reference packet " + result.reference_sequence + " at ("
         + result.reference_xyz.join(", ") + ") m. " + result.overlap + " shared APs, "
         + result.rssi_rmse_db + " dB RSSI error. " + margin + " Position error unmeasured.";
     }
   } catch (error) {
-    if (state.session === id && state.token === token) byId("match").textContent = error.message;
+    if (!signal.aborted) byId("match").textContent = error.message;
   }
 });
 
