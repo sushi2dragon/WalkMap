@@ -1,0 +1,46 @@
+:root {
+  font: 16px/1.5 system-ui, sans-serif;
+  color: #172c34;
+  background: #f2f6f5;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+header, main { max-width: 1250px; margin: 0 auto; padding: 1.25rem; }
+header { border-bottom: 1px solid #cddbd8; }
+h1, h2, h3, p { margin: 0 0 .75rem; }
+h1 { font-size: 2.25rem; letter-spacing: -.06em; }
+main { display: grid; grid-template-columns: minmax(210px, 1fr) minmax(0, 3.3fr); gap: 1.25rem; }
+nav, article { padding: 1.25rem; background: white; border: 1px solid #d5e1de; border-radius: 14px; }
+nav { align-self: start; }
+nav ul { padding: 0; margin: 0; list-style: none; display: grid; gap: .5rem; }
+nav button { width: 100%; text-align: left; }
+button, input { font: inherit; border: 1px solid #9bb3ae; border-radius: 6px; padding: .45rem .65rem; }
+button { background: #e7f3ef; color: #17423a; cursor: pointer; }
+button[aria-current="true"] { color: white; background: #17665b; }
+button:disabled { cursor: default; opacity: .5; }
+input:focus-visible, button:focus-visible, summary:focus-visible { outline: 3px solid #318a7f; outline-offset: 2px; }
+form, .actions { display: flex; flex-wrap: wrap; align-items: end; gap: .65rem; margin-bottom: .7rem; }
+#connect { align-items: center; }
+.notice { background: #e9f5f0; border-left: 4px solid #278576; padding: .75rem 1rem; }
+dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: .75rem; }
+dl div { border: 1px solid #d5e1de; border-radius: 8px; padding: .6rem .75rem; }
+dt { font-size: .85rem; color: #4a646b; }
+dd { font-weight: 650; margin: 0; }
+details { margin: 1rem 0; }
+summary { cursor: pointer; font-weight: 650; margin-bottom: .7rem; }
+pre { font-size: .85rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+section { border-top: 1px solid #d5e1de; padding-top: 1rem; margin-top: 1rem; }
+canvas { display: block; width: 100%; height: auto; border-radius: 10px; background: #0e252f; }
+#sample { margin-top: .5rem; }
+.table-wrap { max-height: 21rem; overflow: auto; }
+table { width: 100%; border-collapse: collapse; font-size: .85rem; text-align: left; }
+th, td { padding: .35rem .5rem; border-bottom: 1px solid #d5e1de; }
+th { background: #f2f6f5; position: sticky; top: 0; }
+td:nth-child(2) { font-family: monospace; overflow-wrap: anywhere; }
+.reference label { display: grid; gap: .25rem; }
+.reference input { width: 7rem; }
+@media (max-width: 700px) {
+  main { grid-template-columns: 1fr; }
+  header, main { padding: .75rem; }
+  nav, article { padding: .85rem; }
+}
