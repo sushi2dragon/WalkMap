@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WalkMap capture dashboard</title>
+  <link rel="stylesheet" href="/dashboard.css">
+  <script src="/dashboard.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>WalkMap</h1>
+    <form id="connect">
+      <label for="token">Receiver token</label>
+      <input id="token" type="password" autocomplete="off" required>
+      <button>Connect</button>
+    </form>
+    <p id="status" role="status">Enter the local receiver token to view captures.</p>
+  </header>
+  <main>
+    <nav aria-label="Capture sessions">
+      <h2>Capture sessions</h2>
+      <ul id="sessions"></ul>
+    </nav>
+    <article id="details" hidden>
+      <h2 id="session-title">Capture</h2>
+      <p id="geometry" class="notice"></p>
+      <dl id="metrics"></dl>
+      <details>
+        <summary>Device capability inventory</summary>
+        <pre id="device"></pre>
+      </details>
+      <section id="visual" hidden>
+        <h3>Optional visual fallback</h3>
+        <canvas id="cloud" width="900" height="540" aria-label="Projected measured point cloud"></canvas>
+        <p id="sample"></p>
+        <div class="actions">
+          <button type="button" id="rotate">Rotate view</button>
+          <button type="button" data-export="ply">Download measured PLY</button>
+          <button type="button" data-export="obj">Download coarse voxel OBJ</button>
+          <button type="button" data-export="svg">Download exploratory X–Z SVG</button>
+        </div>
+        <p>OBJ shows occupied voxel faces. SVG projects observations onto the floor plane.</p>
+      </section>
+      <section>
+        <h3>Radio observations</h3>
+        <p id="radio-status" role="status"></p>
+        <div class="actions">
+          <button type="button" id="radio-prev">Previous packets</button>
+          <button type="button" id="radio-next">Next packets</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th scope="col">Packet</th><th scope="col">Hashed BSSID</th><th scope="col">RSSI (dBm)</th><th scope="col">Frequency (MHz)</th></tr></thead>
+            <tbody id="radios"></tbody>
+          </table>
+        </div>
+        <details>
+          <summary>Same-session Wi-Fi reference matching</summary>
+          <p>Label an observation packet with an independently measured position in metres. Test a different packet from this capture against those references. Position error remains unmeasured.</p>
+          <form class="reference" id="reference">
+            <label>Reference packet <input name="sequence" type="number" min="0" step="1" required></label>
+            <label>X (m) <input name="x" type="number" step="any" required></label>
+            <label>Y (m) <input name="y" type="number" step="any" required></label>
+            <label>Z (m) <input name="z" type="number" step="any" required></label>
+            <button>Save reference</button>
+          </form>
+          <form class="reference" id="locate">
+            <label>Query packet <input name="sequence" type="number" min="0" step="1" required></label>
+            <button>Find reference</button>
+          </form>
+          <p id="match" role="status"></p>
+        </details>
+      </section>
+    </article>
+  </main>
+</body>
+</html>
