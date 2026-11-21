@@ -9,3 +9,4 @@ GPT: Defined anchored visual coordinates and added pinned CI build and behavior 
 GPT: Documented working capture flow, exploratory export limits and remaining research milestones; files edited: "README.md"; Changes committed: commit 9e040c6
 GPT: Aligned storage threshold to decimal 30 GB and recorded integration ownership; files edited: "scripts/check-storage.ps1","README.md","planning/AGENTS.md"; Yet to be Committed
 GPT: Fixed visual anchor frame, source clocks, upload discard, credential masking and radio counters with rebase negative-control test; files edited: "android/src/main/java/com/walkmap/app/","android/src/test/","android/build.gradle"; Changes committed: commit bf0fac5
+GPT: Corrected CI SDK tool lookup after hosted runner reported sdkmanager absent from PATH; files edited: ".github/workflows/checks.yml"; Yet to be Committed
