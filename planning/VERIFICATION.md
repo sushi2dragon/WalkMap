@@ -45,6 +45,16 @@ Independent critics compared spatial-grid results with brute-force neighbors on 
 
 ## Limits still requiring experiments
 
+## Recording and inspection checks
+
+Private PR 5 adds a locally vendored Three.js viewer and sampled JPEG recording. On the integrated backend, all 16 Python tests passed, including actual FFmpeg encode/decode and independent ffprobe presentation-time comparison for irregular acquisition gaps (0, .127, .683 seconds). A deliberately fixed-rate sidecar failed the same timing assertion. Test inputs distinguish capture from assembly and ARCore clocks. Auth rejection, malformed JPEGs, retries across restart, lost cache rebuild and encoder/quota failures preserve raw frames.
+
+Eight Android host tests pass, covering anchor rebasing, image stride/downscale/rotation, crop calibration bounds, and preserving the original geometry packet when encoding returns no JPEG or throws. Debug APK installs successfully; actual sampled camera behavior awaits the repeat phone pass. Backend source review found stale ready state after cache removal; file-authoritative readiness and worker-start recovery are now tested.
+
+Headless Chrome exercised the actual prior cloud (7,120 voxels), raw/cleaned exports and explicit old-capture no-video state. Orbit/pan/zoom changed rendered pixels. A labelled synthetic two-point fixture measured 0.080 m; actual encoded playback/seek selected the matching source packet and image. Media uses authenticated fetch and bounded Blob URLs, revoked on capture change. Browser negative controls reproduced stale no-video after first JPEG, stale cache-ready retries, and a late reference response after switching away/back; updated controls passed the same probes. These establish viewer behavior, not physical room accuracy.
+
+## Remaining experiments
+
 No measured-room reconstruction accuracy, repeat-visit localisation, navigation accuracy, multi-floor map, textured architectural mesh or arbitrary-building coverage is verified. Radio matching needs independently surveyed references and held-out observations; replaying calibration data is not an accuracy test. A retained anchor helps maintain coordinates within one visual session but does not supply global bundle adjustment or building-scale loop closure.
 
 No BLE samples, UWB ranges, RTT ranges or raw Wi-Fi CSI are captured in this milestone. BLE capability is inventoried; actual BLE scan/fusion is future work. Cloud processing and remote deployment are not configured. Phone queue is in memory; process death can lose unacknowledged data and is reported on reopening.
