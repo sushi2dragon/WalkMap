@@ -36,3 +36,4 @@ GPT: Added reproducible bounded video-only triangulation and textured mesh CLI w
 GPT: Extended CI to install experiment dependencies and syntax-check mesh viewer modules; files edited: ".github/workflows/checks.yml"; Changes committed: commit cfdf2c8
 GPT: Added multi-patch OBJ index and third-view consistency proofs, and corrected source-switch geometry description; files edited: "tests/test_textured_mesh.py","tests/test_video_geometry.py","server/static/viewer/mesh.js","server/static/dashboard.js"; Changes committed: commit cfdf2c8
 GPT: Documented actual video/depth textured results, sensor-fusion boundary, visual proof and reconstruction limits; files edited: "planning/TEXTURED_MESH.md","planning/STATUS.md","README.md"; Changes committed: commit 207914b
+GPT: Recorded operator rejection of sparse meshes and defined dense room-surface and layout reconstruction investigation; files edited: "planning/DENSE_RECONSTRUCTION.md"; Yet to be Committed
