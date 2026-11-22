@@ -36,6 +36,9 @@ export class CloudViewer {
     );
     this.pose.visible = false;
     this.scene.add(this.points, this.path, this.axes, this.pose, this.markers, this.measureLine);
+    this.surface = new THREE.Group();
+    this.surface.visible = false;
+    this.scene.add(this.surface);
     this.picks = [];
     this.picking = false;
     this.fit();
@@ -53,6 +56,42 @@ export class CloudViewer {
 
   render() {
     this.renderer.render(this.scene, this.camera);
+  }
+
+  clearSurface() {
+    for (const mesh of [...this.surface.children]) {
+      mesh.geometry.dispose();
+      mesh.material.map?.dispose();
+      mesh.material.dispose();
+      this.surface.remove(mesh);
+    }
+    this.hideSurface();
+  }
+
+  hideSurface() {
+    this.surface.visible = false;
+    this.points.visible = true;
+    this.render();
+  }
+
+  showSurface(patches, images) {
+    this.clearSurface();
+    patches.forEach((patch, index) => {
+      const texture = new THREE.Texture(images[index]);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.needsUpdate = true;
+      const geometry = new THREE.BufferGeometry()
+        .setAttribute("position", new THREE.Float32BufferAttribute(patch.vertices, 3))
+        .setAttribute("uv", new THREE.Float32BufferAttribute(patch.uvs, 2));
+      geometry.setIndex(patch.triangles);
+      geometry.computeVertexNormals();
+      const material = new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide });
+      this.surface.add(new THREE.Mesh(geometry, material));
+    });
+    this.surface.visible = true;
+    this.points.visible = false;
+    this.setPicking(false);
+    this.fit();
   }
 
   resize() {
@@ -117,7 +156,11 @@ export class CloudViewer {
     const geometry = this.points.geometry;
     const center = new THREE.Vector3();
     let size = 2;
-    if (geometry.getAttribute("position")?.count) {
+    if (this.surface.visible && this.surface.children.length) {
+      const bounds = new THREE.Box3().setFromObject(this.surface);
+      bounds.getCenter(center);
+      size = Math.max(bounds.getSize(new THREE.Vector3()).length() / 2, 0.08);
+    } else if (geometry.getAttribute("position")?.count) {
       geometry.computeBoundingSphere();
       center.copy(geometry.boundingSphere.center);
       size = Math.max(geometry.boundingSphere.radius, 0.08);

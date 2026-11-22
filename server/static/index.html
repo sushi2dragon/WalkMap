@@ -43,6 +43,13 @@
           <button type="button" id="cloud-measure" class="geometry-only" aria-pressed="false">Measure two points</button>
         </div>
         <p id="measurement" role="status"></p>
+        <div class="actions">
+          <label>Textured surface <select id="mesh-kind"><option value="depth">Recorded depth + photos</option><option value="video">Video-derived experiment</option></select></label>
+          <button type="button" id="mesh-build" disabled>Build depth patches</button>
+          <button type="button" id="mesh-download" disabled>Download textured OBJ bundle</button>
+        </div>
+        <p id="mesh-status" role="status"></p>
+        <details><summary>Mesh evidence and rejected triangles</summary><pre id="mesh-report"></pre></details>
         <form id="cleanup-settings" class="reference geometry-only">
           <label>Minimum confidence <input name="confidence" value=".4" min="0" max="1" step="any" type="number" required></label>
           <label>Radius (m) <input name="radius_metres" value=".15" min=".05" max=".30" step="any" type="number" required></label>

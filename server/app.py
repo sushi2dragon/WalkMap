@@ -23,6 +23,7 @@ from .store import Store
 from .inspection import Inspection
 from .inspection_routes import add_inspection_routes
 from .video import VideoJobs
+from .mesh_routes import add_mesh_routes
 
 STATIC = Path(__file__).with_name("static")
 DEFAULT_DATA = Path(__file__).resolve().parents[1] / "data"
@@ -69,6 +70,7 @@ def create_app(data_dir: Path | None = None, token: str | None = None):
             raise HTTPException(401, "A valid Bearer token is required", headers={"WWW-Authenticate": "Bearer"})
 
     api = APIRouter(prefix="/api", dependencies=[Depends(authenticate)])
+    add_mesh_routes(api, store)
 
     @app.middleware("http")
     async def private_response(request: Request, call_next):

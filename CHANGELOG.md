@@ -26,4 +26,9 @@ GPT: Preserved geometry when optional JPEG encoding fails and rejected invalid c
 GPT: Refreshed video controls after first frame, finish and missing cache, and aborted stale reference requests; files edited: "server/static/dashboard.js","server/static/viewer/playback.js"; Changes committed: commit 6e22a9c
 GPT: Documented recording limits, review fixes, behavior evidence and deployed source/data locations; files edited: "README.md","planning/AGENTS.md","planning/STATUS.md","planning/VERIFICATION.md"; Changes committed: commit abb8252
 GPT: Recorded actual phone video, synchronized browser playback, capture statistics and remaining unvalidated reference dimensions after PR 5 merge; files edited: "README.md","planning/STATUS.md","planning/VERIFICATION.md","planning/AGENTS.md"; Changes committed: commit 1e94773
-GPT: Defined video-to-textured-mesh experiment with sensor-fusion audit, measured provenance and geometry rejection gates; files edited: "planning/TEXTURED_MESH.md"; Yet to be Committed
+GPT: Defined video-to-textured-mesh experiment with sensor-fusion audit, measured provenance and geometry rejection gates; files edited: "planning/TEXTURED_MESH.md"; Changes committed: commit 2557000
+GPT: Added bounded calibrated textured depth/video patches with UV exports and bridge rejection tests; files edited: "server/textured_mesh.py","tests/test_textured_mesh.py"; Changes committed: commit 2047fab
+GPT: Added authenticated mesh build/export, separate source views, bounded texture loading and mesh display lifecycle; files edited: "server/mesh_routes.py","server/app.py","server/static/"; Yet to be Committed
+GPT: Added pinned CPU triangulation dependencies and optional video feature matching dependency; files edited: "requirements.txt","requirements-experiments.txt"; Yet to be Committed
+GPT: Removed exact duplicate textured faces across patches without merging nearby distinct geometry; files edited: "server/textured_mesh.py","tests/test_textured_mesh.py"; Changes committed: commit d2428f8
+GPT: Added authenticated ZIP/texture/geometry, source isolation and cache budget API regressions; files edited: "tests/test_mesh_api.py"; Yet to be Committed
