@@ -52,3 +52,4 @@ GPT: Fixed Python 3.10 and NumPy 1.26 compatibility and added isolated dense dep
 GPT: Added pinned size/hash-verified public model downloader for repeatable local reconstruction; files edited: "experiments/fetch_dense_model.py"; Changes committed: commit 44fbe6f
 GPT: Documented selected dense room reconstruction, verified private exports, sensor use and remaining floor-plan limits; files edited: "README.md","planning/STATUS.md","planning/DENSE_RECONSTRUCTION.md"; Changes committed: commit e15fd78
 GPT: Recorded live dense viewer, authenticated download, plan and existing playback verification plus final storage footprint; files edited: "planning/DENSE_RECONSTRUCTION.md","planning/STATUS.md"; Changes committed: commit 222d9dc
+GPT: Recorded wireless capture scope, existing LAN support and phone-to-receiver proof gate; files edited: "planning/WIRELESS_CAPTURE.md"; Yet to be Committed
