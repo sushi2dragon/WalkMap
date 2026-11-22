@@ -33,6 +33,8 @@ Prepared dense cache: original `data/mesh-cache/c07069b4-6f4d-49af-8815-62913bca
 
 Private PR 7 contains the dense pipeline and viewer. Hosted receiver, Android and isolated Python 3.10 dense compatibility checks passed at implementation commit 44fbe6f. Local checks: 52 full tests and 20 dense environment tests. See DENSE_RECONSTRUCTION.md for model revisions, dependency isolation, actual quality comparisons, calibration limitations and reproducible commands. The phone APK was unchanged; new recording is not needed to view this result.
 
+Final live browser proof passed: 24 textured patches rendered, plan decoded, authenticated ZIP matched by size/hash and members, raw/clean/video modes remained functional, recorded MP4 played, unauthenticated dense/plan requests returned 401, and no JavaScript errors appeared. Private screenshot/report: `exports/dense-room-viewer.png` and `dense-room-viewer-qa.json`. Total footprint across both project checkouts is 5.051 GB. All implementation agents completed their scoped work; no outstanding worker edits need adoption.
+
 ## Open technical findings
 
 - Phone queue is bounded and in-memory: long receiver outages drop new batches with visible counters; process death can lose pending data. Durable spool remains to build. Confirmed discard exists; exact in-flight cancellation timing still needs phone testing.
