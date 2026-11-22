@@ -36,6 +36,8 @@ After capture, **Build video** creates a local MP4 using FFmpeg and ffprobe on P
 
 For wireless development, see [setup](planning/SETUP.md). LAN HTTP is for a trusted network only; no internet-facing server is deployed. Phone queue currently holds 24 packets in memory. Long disconnections can drop new batches; killing the app can lose unacknowledged data. This is not an offline recorder yet.
 
+Wi-Fi capture is configured and tested on this laptop. Start the receiver with `scripts/start-server.ps1 -Lan`, then pair with `scripts/connect-phone.ps1 -Wireless -Address <laptop-private-IPv4>` while briefly connected by USB. Confirm the app's LAN URL and trusted-LAN checkbox, then unplug. The current address is recorded in [wireless setup and verification](planning/WIRELESS_CAPTURE.md). The app keeps its screen awake during active foreground capture and releases it after stopping. Keep both devices on the same Wi-Fi and the laptop awake; the token is unchanged between USB and Wi-Fi modes. A real camera-off upload and an unplugged reachability check passed; the next room pass will exercise wireless camera throughput.
+
 ## Checks
 
 ```powershell

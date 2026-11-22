@@ -1,6 +1,6 @@
 # Current state and continuation
 
-Data/toolchain checkout: `C:/Users/sarth/OneDrive/Desktop/projects/WalkMap`. Currently deployed receiver source: `C:/Users/sarth/.codex/worktrees/walkmap-android/WalkMap`, dense reconstruction code on `work/dense-room`. Private GitHub: https://github.com/sushi2dragon/WalkMap. Read root CHANGELOG.md before editing. All captured surroundings, tokens, local tools and generated exports stay ignored.
+Data/toolchain checkout and currently deployed receiver source: `C:/Users/sarth/OneDrive/Desktop/projects/WalkMap`. Receiver now runs in LAN mode on port 8765; loopback viewer remains available. Managed implementation worktree: `C:/Users/sarth/.codex/worktrees/walkmap-android/WalkMap`. Private GitHub: https://github.com/sushi2dragon/WalkMap. Read root CHANGELOG.md before editing. All captured surroundings, tokens, local tools and generated exports stay ignored.
 
 ## Delivered and exercised
 
@@ -34,6 +34,8 @@ Prepared dense cache: original `data/mesh-cache/c07069b4-6f4d-49af-8815-62913bca
 Private PR 7 contains the dense pipeline and viewer. Hosted receiver, Android and isolated Python 3.10 dense compatibility checks passed at implementation commit 44fbe6f. Local checks: 52 full tests and 20 dense environment tests. See DENSE_RECONSTRUCTION.md for model revisions, dependency isolation, actual quality comparisons, calibration limitations and reproducible commands. The phone APK was unchanged; new recording is not needed to view this result.
 
 Final live browser proof passed: 24 textured patches rendered, plan decoded, authenticated ZIP matched by size/hash and members, raw/clean/video modes remained functional, recorded MP4 played, unauthenticated dense/plan requests returned 401, and no JavaScript errors appeared. Private screenshot/report: `exports/dense-room-viewer.png` and `dense-room-viewer-qa.json`. Total footprint across both project checkouts is 5.051 GB. All implementation agents completed their scoped work; no outstanding worker edits need adoption.
+
+Wireless capture is configured and tested: phone URL currently `http://192.168.1.37:8765`, same token, trusted-LAN option enabled. A camera-off app test delivered 10 packets/1,257 sensor samples over Wi-Fi with zero drops and confirmed finish; USB reverse was absent. Operator then confirmed receiver reachability after physically unplugging. New APK keeps the screen awake only during foreground capture. See WIRELESS_CAPTURE.md for exact artifact hash, diagnostic session, setup command and remaining video-bandwidth/coverage limits. That radio-only diagnostic is newer than the original room recording and should not be mistaken for the room model.
 
 ## Open technical findings
 

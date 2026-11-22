@@ -15,6 +15,8 @@ USB debugging: Settings → About phone → Software information → tap Build n
 
 Default receiver binds loopback only. USB reverse forwards the phone's localhost:8765 to the PC. For optional Wi-Fi use `scripts/start-server.ps1 -Lan` and enter the PC LAN address in the app; allow the selected port on Windows private-network firewall only if needed. Wireless mode is unencrypted local-development transport; TLS pairing is a later gate. No hosted server or cloud processing is configured.
 
+Wireless pairing is now supported by `scripts/connect-phone.ps1 -Wireless -Address <laptop-private-IPv4>`. Start the LAN receiver first, connect one authorized phone briefly by USB, and run pairing while capture/upload are idle. On the phone confirm the LAN URL, enable **Allow cleartext on trusted LAN**, and use **Check receiver**. The command removes USB reverse, so uploads to the displayed LAN address do not depend on the cable. USB can then be unplugged. If the app was already open, manually update fields if necessary. Running the pairing command without `-Wireless` restores USB mode. See [actual wireless proof and current settings](WIRELESS_CAPTURE.md).
+
 Pairing token is stored in ignored `data/.token`. Do not paste it into issues, URLs, screenshots or the shared changelog. Dashboard prompts for it. App stores no token permanently. Close app to stop foreground recording; pending packet behavior is shown by the UI.
 
 `scripts/check-storage.ps1` counts the whole project including tooling, clones, caches and raw data. Stop growth at 30 GB and ask for SSD relocation. Current scaffold is far below the threshold; long captures must be monitored separately by the receiver's quota.
