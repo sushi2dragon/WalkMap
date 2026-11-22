@@ -201,10 +201,11 @@ def build_textured_mesh(packets, output_dir, settings=None, *, source="arcore_de
         "points_below_confidence", "points_outside_depth_range", "points_outside_image",
         "points_sharing_texel", "untriangulable_patches", "candidate_triangles",
         "triangles_exceeding_pixel_gap", "triangles_exceeding_world_edge",
-        "triangles_crossing_depth_jump", "degenerate_triangles", "vertices", "triangles",
+        "triangles_crossing_depth_jump", "degenerate_triangles", "triangles_duplicate", "vertices", "triangles",
     ), 0))
     patches, textures, provenance = [], [], []
     seen = set()
+    supported_triangles = set()
     for packet in packets:
         counts["packets_considered"] += 1
         if counts["packets_considered"] > MAX_PACKETS:
@@ -233,9 +234,19 @@ def build_textured_mesh(packets, output_dir, settings=None, *, source="arcore_de
             continue
         seen.add(sequence)
         faces = _triangulate(xyz, pixels, depth, settings, counts)
-        if not len(faces):
+        first_faces = []
+        for face in faces:
+            # Ignore winding and local indices. Keep the first supported texture
+            # for an exact face without snapping nearby observations together.
+            key = frozenset(map(tuple, xyz[face].tolist()))
+            if key in supported_triangles:
+                counts["triangles_duplicate"] += 1
+            else:
+                supported_triangles.add(key)
+                first_faces.append(face)
+        if not first_faces:
             continue
-        vertices, mapping = np.unique(faces, return_inverse=True)
+        vertices, mapping = np.unique(first_faces, return_inverse=True)
         uvs = (pixels[vertices] + 0.5) / (width, height)
         uvs[:, 1] = 1 - uvs[:, 1]
         patches.append({
@@ -247,7 +258,7 @@ def build_textured_mesh(packets, output_dir, settings=None, *, source="arcore_de
         })
         textures.append(jpeg)
         counts["vertices"] += len(vertices)
-        counts["triangles"] += len(faces)
+        counts["triangles"] += len(first_faces)
         provenance.append({
             "sequence": sequence, "width": width, "height": height,
             "frame_timestamp_ns": packet.get("frame_timestamp_ns"),

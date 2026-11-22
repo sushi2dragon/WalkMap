@@ -143,6 +143,27 @@ class TexturedMeshTests(unittest.TestCase):
         self.assertEqual(report["geometry_source"], "video_multiview")
         self.assertIsNone(report["provenance"][0]["depth_timestamp_ns"])
 
+    def test_exact_duplicate_faces_keep_first_texture_without_merging_nearby_faces(self):
+        first_pixels = [(10, 10, 1, .9), (14, 10, 1, .9), (10, 14, 1, .9)]
+        other_pixels = [(46, 30, 1, .9), (50, 30, 1, .9), (46, 34, 1, .9)]
+        first = packet(first_pixels, sequence=4)
+        second = packet(other_pixels + first_pixels[::-1], sequence=5)
+        buffer = BytesIO()
+        Image.new("RGB", (64, 48), "blue").save(buffer, "JPEG")
+        second["camera_frame"]["jpeg_base64"] = base64.b64encode(buffer.getvalue()).decode("ascii")
+        nearby = packet([(u, v, 1.00001, confidence) for u, v, _, confidence in first_pixels], sequence=6)
+        output, patches, report = self.mesh([first, second, nearby])
+        self.assertEqual(report["triangles_duplicate"], 1)
+        self.assertEqual((report["triangles"], report["vertices"]), (3, 9))
+        self.assertEqual([patch["sequence"] for patch in patches], [4, 5, 6])
+        for patch, expected in zip(patches, (first["points"], second["points"][:3], nearby["points"])):
+            self.assertEqual(set(patch["triangles"]), {0, 1, 2})
+            self.assertEqual({tuple(vertex) for vertex in rows(patch["vertices"], 3)},
+                             {tuple(point[:3]) for point in expected})
+        self.assertEqual((output / "texture-4.jpg").read_bytes(),
+                         base64.b64decode(first["camera_frame"]["jpeg_base64"]))
+        self.assertEqual((output / "texture-5.jpg").read_bytes(), buffer.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
