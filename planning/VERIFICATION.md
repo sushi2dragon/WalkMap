@@ -43,8 +43,6 @@ Actual result: 7,120 fused points → 3,572 retained; 3,517 rejected by confiden
 
 Independent critics compared spatial-grid results with brute-force neighbors on random and boundary fixtures; confidence/isolation sabotage made tests fail. A targeted diagonal-neighbor regression ensures nearby grid cells alone do not qualify without Euclidean distance. Browser QA on a read-only backup of the finished actual session verified Raw/Cleaned toggling, preview/download count agreement and exact raw-row retention. The final canvas-only screenshot in exports/point-cloud-preview.png shows the cleaned actual data, not synthetic geometry. Preview/export while a capture is active are separate live snapshots; finish first for stable comparisons.
 
-## Limits still requiring experiments
-
 ## Recording and inspection checks
 
 Private PR 5 adds a locally vendored Three.js viewer and sampled JPEG recording. On the integrated backend, all 16 Python tests passed, including actual FFmpeg encode/decode and independent ffprobe presentation-time comparison for irregular acquisition gaps (0, .127, .683 seconds). A deliberately fixed-rate sidecar failed the same timing assertion. Test inputs distinguish capture from assembly and ARCore clocks. Auth rejection, malformed JPEGs, retries across restart, lost cache rebuild and encoder/quota failures preserve raw frames.
@@ -54,6 +52,16 @@ Eight Android host tests pass, covering anchor rebasing, image stride/downscale/
 Headless Chrome exercised the actual prior cloud (7,120 voxels), raw/cleaned exports and explicit old-capture no-video state. Orbit/pan/zoom changed rendered pixels. A labelled synthetic two-point fixture measured 0.080 m; actual encoded playback/seek selected the matching source packet and image. Media uses authenticated fetch and bounded Blob URLs, revoked on capture change. Browser negative controls reproduced stale no-video after first JPEG, stale cache-ready retries, and a late reference response after switching away/back; updated controls passed the same probes. These establish viewer behavior, not physical room accuracy.
 
 ## Remaining experiments
+
+### Actual sampled phone recording
+
+Finished capture c07069b4-6f4d-49af-8815-62913bcaf6b4 has 573 accepted packets, 416 JPEGs (640 by 480, 90-degree display rotation), 4,320 measured points, 848 fused voxels and 659 after default cleanup. Stored image acquisition span is 103.278 seconds, about 4.018 fps; median gap .221 seconds and maximum .684 seconds. There are 414 tracked images and two paused images. Arrival records cannot distinguish dropped frames from camera unavailability. Camera pose spans approximately .215/.063/.200 m on XYZ with 211.6-degree yaw sweep, consistent with a small-displacement pan.
+
+Actual local FFmpeg output is 5,752,937 bytes, 480 by 640 upright, 103.479 seconds, with 417 encoded frames (the final image repeats to hold its duration). Chrome played this MP4 and sought to source packets 92 and 404, displaying matching JPEGs and changing the rendered camera pose; switching captures revoked old media. Private visual review found plausible colors without obvious tearing. The video contains recognizable mattress bedding and wardrobe. No room dimensions are certified.
+
+Two packets contain both JPEG and usable depth: 317 (230 points) and 322 (816 points). Their saved poses/intrinsics allow projection of all 1,046 samples inside the image, but the inspected surfaces do not identify both endpoints of any supplied reference dimension. This is a registration sanity check, not geometric accuracy proof. The new cloud is fragmented. Compared with the previous pass, geometry yield is lower; scene/motion variability and recording workload have not been separated by a controlled experiment.
+
+Private local artifacts: exports/repeat-recorded-preview.mp4, repeat-recorded-raw.ply, repeat-recorded-cleaned.ply, inspection-recorded-mp4-and-jpeg.png, inspection-recorded-session-cloud.png; data/capture-comparison.json. Source and tests are private GitHub PR 5; captured surroundings remain local. Next accuracy gate needs deliberately identified reference endpoints supported by depth from translated camera views, including previously unseen surfaces.
 
 No measured-room reconstruction accuracy, repeat-visit localisation, navigation accuracy, multi-floor map, textured architectural mesh or arbitrary-building coverage is verified. Radio matching needs independently surveyed references and held-out observations; replaying calibration data is not an accuracy test. A retained anchor helps maintain coordinates within one visual session but does not supply global bundle adjustment or building-scale loop closure.
 
