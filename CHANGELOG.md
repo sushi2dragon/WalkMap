@@ -55,5 +55,5 @@ GPT: Recorded live dense viewer, authenticated download, plan and existing playb
 GPT: Recorded wireless capture scope, existing LAN support and phone-to-receiver proof gate; files edited: "planning/WIRELESS_CAPTURE.md"; Changes committed: commit 6fe391c
 GPT: Added authenticated wireless pairing with private laptop-address validation and removal of the USB reverse mapping; files edited: "scripts/connect-phone.ps1"; Changes committed: commit 9aa16bf
 GPT: Kept the screen awake only while foreground capture is active; files edited: "android/src/main/java/com/walkmap/app/MainActivity.java"; Changes committed: commit 2932857
-GPT: Documented LAN setup, real phone Wi-Fi upload and operator-confirmed unplugged reachability; files edited: "planning/WIRELESS_CAPTURE.md","planning/SETUP.md","planning/STATUS.md","README.md"; Yet to be Committed
+GPT: Documented LAN setup, real phone Wi-Fi upload and operator-confirmed unplugged reachability; files edited: "planning/WIRELESS_CAPTURE.md","planning/SETUP.md","planning/STATUS.md","README.md"; Changes committed: commit eae43bd
 GPT: Added repeatable pairing checks for address/auth validation, USB versus wireless commands and token output suppression; files edited: "tests/test_connect_phone.ps1"; Changes committed: commit f016975
