@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>WalkMap capture dashboard</title>
   <link rel="stylesheet" href="/dashboard.css">
-  <script src="/dashboard.js" defer></script>
+  <script src="/dashboard.js" type="module"></script>
 </head>
 <body>
   <header>
@@ -31,23 +31,73 @@
         <pre id="device"></pre>
       </details>
       <section id="visual" hidden>
-        <h3>Optional visual fallback</h3>
-        <canvas id="cloud" width="900" height="540" aria-label="Projected measured point cloud"></canvas>
-        <p id="sample"></p>
+        <h3>3D capture inspection</h3>
+        <p>Drag to orbit, right-drag to pan, and scroll to zoom. The amber trace follows recorded camera poses.</p>
+        <canvas id="cloud" width="900" height="540" aria-label="Interactive measured point cloud"></canvas>
+        <p id="cloud-error" role="status" hidden></p>
+        <p id="sample" class="geometry-only"></p>
         <div class="actions" role="group" aria-label="Point cloud view">
-          <button type="button" id="cloud-raw" aria-pressed="true">Raw fused cloud</button>
-          <button type="button" id="cleanup-preview" aria-pressed="false">Cleaned cloud</button>
-          <button type="button" id="rotate">Rotate view</button>
+          <button type="button" id="cloud-raw" class="geometry-only" aria-pressed="true">Raw fused cloud</button>
+          <button type="button" id="cleanup-preview" class="geometry-only" aria-pressed="false">Cleaned cloud</button>
+          <button type="button" id="cloud-fit">Fit view</button>
+          <button type="button" id="cloud-measure" class="geometry-only" aria-pressed="false">Measure two points</button>
         </div>
+        <p id="measurement" role="status"></p>
+        <form id="cleanup-settings" class="reference geometry-only">
+          <label>Minimum confidence <input name="confidence" value=".4" min="0" max="1" step="any" type="number" required></label>
+          <label>Radius (m) <input name="radius_metres" value=".15" min=".05" max=".30" step="any" type="number" required></label>
+          <label>Minimum other points <input name="min_neighbors" value="2" min="1" max="16" step="1" type="number" required></label>
+          <button>Apply cleanup settings</button>
+        </form>
         <p id="cleanup-status" role="status"></p>
-        <div class="actions">
+        <div class="actions geometry-only">
           <button type="button" data-export="ply">Download measured PLY</button>
           <button type="button" data-export="cleaned_ply">Download cleaned PLY</button>
           <button type="button" data-export="obj">Download coarse voxel OBJ</button>
           <button type="button" data-export="cleaned_obj">Download cleaned coarse voxel OBJ</button>
           <button type="button" data-export="svg">Download exploratory X–Z SVG</button>
         </div>
-        <p>OBJ shows occupied voxel faces. SVG projects observations onto the floor plane.</p>
+        <p class="geometry-only">OBJ shows occupied voxel faces. SVG projects observations onto the floor plane.</p>
+      </section>
+      <section id="recording">
+        <h3>Recording timeline</h3>
+        <p id="timeline-status" role="status"></p>
+        <div class="actions">
+          <button type="button" id="timeline-prev">Previous packet</button>
+          <button type="button" id="timeline-next">Next packet</button>
+          <button type="button" id="timeline-more">Load next packets</button>
+        </div>
+        <label for="timeline-scrub">Packet in loaded timeline</label>
+        <input id="timeline-scrub" type="range" min="0" max="0" value="0" disabled>
+        <p id="timeline-selected" role="status"></p>
+        <div class="capture-media">
+          <div>
+            <h4>Camera video</h4>
+            <p id="video-status" role="status"></p>
+            <button type="button" id="video-build" hidden>Build local MP4</button>
+            <video id="capture-video" controls preload="metadata" playsinline hidden></video>
+          </div>
+          <div>
+            <h4>Selected camera frame</h4>
+            <p id="frame-status" role="status"></p>
+            <div class="frame-view" id="frame-view" hidden><img id="camera-frame" alt="Recorded camera frame"></div>
+          </div>
+        </div>
+        <h4>Packet sensor means</h4>
+        <label for="imu-sensor">Sensor</label>
+        <select id="imu-sensor" disabled></select>
+        <canvas id="imu-plot" width="900" height="190" aria-label="Packet sensor means plotted over elapsed capture time"></canvas>
+        <p id="imu-legend"></p>
+        <details>
+          <summary>Selected packet data</summary>
+          <p id="packet-status" role="status"></p>
+          <pre id="packet-detail"></pre>
+        </details>
+      </section>
+      <section>
+        <h3>Room references</h3>
+        <p>Recorded dimensions are for comparison. Correspondence to measured points is unknown.</p>
+        <div id="room-references"></div>
       </section>
       <section>
         <h3>Radio observations</h3>

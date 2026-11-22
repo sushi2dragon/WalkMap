@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
+from starlette.staticfiles import StaticFiles
 
 from .cleanup import (
     DEFAULT_CONFIDENCE, DEFAULT_MIN_NEIGHBORS, DEFAULT_RADIUS_METRES, MAX_CLEANUP_POINTS,
@@ -19,6 +20,9 @@ from .cleanup import (
 from .exports import projection_svg, voxel_obj
 from .protocol import MAX_BODY, FingerprintQuery, Packet, Reference, SessionCreate
 from .store import Store
+from .inspection import Inspection
+from .inspection_routes import add_inspection_routes
+from .video import VideoJobs
 
 STATIC = Path(__file__).with_name("static")
 DEFAULT_DATA = Path(__file__).resolve().parents[1] / "data"
@@ -54,6 +58,8 @@ def create_app(data_dir: Path | None = None, token: str | None = None):
     expected = ("Bearer " + token).encode()
     directory = Path(data_dir if data_dir is not None else os.environ.get("WALKMAP_DATA", DEFAULT_DATA))
     store = Store(directory)
+    inspection = Inspection(store)
+    videos = VideoJobs(store, inspection)
     app = FastAPI(title="WalkMap", docs_url=None, redoc_url=None, openapi_url=None)
 
     def authenticate(request: Request):
@@ -71,7 +77,7 @@ def create_app(data_dir: Path | None = None, token: str | None = None):
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Content-Security-Policy"] = (
             "default-src 'none'; script-src 'self'; style-src 'self'; "
-            "connect-src 'self'; img-src 'self' blob:; base-uri 'none'; frame-ancestors 'none'"
+            "connect-src 'self'; img-src 'self' blob:; media-src 'self' blob:; base-uri 'none'; frame-ancestors 'none'"
         )
         return response
 
@@ -201,5 +207,8 @@ def create_app(data_dir: Path | None = None, token: str | None = None):
             raise HTTPException(422, "Exploratory SVG export is limited to 50,000 occupied cells")
         return Response(projection_svg(visual), media_type="image/svg+xml", headers=headers)
 
+    add_inspection_routes(api, inspection, videos, directory)
     app.include_router(api)
+    if (STATIC / "viewer").is_dir():
+        app.mount("/viewer", StaticFiles(directory=STATIC / "viewer"), name="viewer-assets")
     return app

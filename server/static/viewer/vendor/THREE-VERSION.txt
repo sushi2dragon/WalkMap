@@ -1,0 +1,6 @@
+Three.js 0.187.0 from npm package three@0.187.0.
+
+three.module.js and three.core.js are the package's build modules.
+OrbitControls.js is the package's examples/jsm/controls/OrbitControls.js,
+with its bare three import changed to ./three.module.js for local loading.
+THREE-LICENSE.txt is the package's MIT license.

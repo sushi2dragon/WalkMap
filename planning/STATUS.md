@@ -1,6 +1,6 @@
 # Current state and continuation
 
-Authoritative checkout: `C:/Users/sarth/OneDrive/Desktop/projects/WalkMap`. Private GitHub: https://github.com/sushi2dragon/WalkMap. Do not resume in the empty external managed worktree. Read root CHANGELOG.md before editing. All captured surroundings, tokens, local tools and generated exports stay ignored.
+Data/toolchain checkout: `C:/Users/sarth/OneDrive/Desktop/projects/WalkMap`. Recording/viewer implementation and currently deployed receiver source: `C:/Users/sarth/.codex/worktrees/walkmap-android/WalkMap`, branch `work/recording-viewer`. Private GitHub: https://github.com/sushi2dragon/WalkMap. Read root CHANGELOG.md before editing. All captured surroundings, tokens, local tools and generated exports stay ignored.
 
 ## Delivered and exercised
 
@@ -18,6 +18,8 @@ Receiver uses `python -m server`, port 8765, with local token in ignored `data/.
 Usable artifacts: `android/build/outputs/apk/debug/WalkMap-debug.apk`; `exports/latest-depth.ply`, `.obj`, `.svg`; cleaned exports and canvas preview in `exports/`. Raw data is in `data/captures.sqlite3`. Do not push these. Local install/tooling footprint about 1.5 GB; run scripts/check-storage.ps1 before large downloads/captures. Stop growth at 30 GB until SSD relocation.
 
 ## Next evidence gate
+
+Recording/viewer PR 5 adds orbit/pan/zoom, point measurement, camera trajectory, packet/IMU/Wi-Fi inspection, optional sampled RGB JPEGs and timestamped local MP4. Sixteen receiver tests, eight Android host tests and browser checks passed; independent failure probes covered wrong fixed-rate timestamps, failed JPEG preservation, missing video cache and stale UI requests. Installed the recording APK after USB reauthorization. The user is making a repeat seated sweep; phone JPEG orientation/cadence/finish and physical object correspondence still need actual capture verification. Previous scan remains 7,120 raw voxels with zero recorded frames. Live receiver retains original data directory and token; copied synthetic fixtures exist only in ignored worktree tools, clearly labelled.
 
 The operator clarified that the scan was a mostly stationary pan/tilt around most of the room; the wall behind them was unseen. Approximate mattress, wardrobe and door dimensions are recorded in ROOM_REFERENCES.md. The saved capture has no RGB video/keyframes and no validated object endpoints, so these dimensions cannot yet establish scale error. Next: synchronized RGB references and coverage feedback, then a translating multi-view survey including the hidden wall. Quantify coverage, drift and dimensional error before presenting architectural reconstruction as accurate.
 

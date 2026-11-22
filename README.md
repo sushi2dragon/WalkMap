@@ -28,6 +28,10 @@ On the phone, allow Wi-Fi observations, keep Location services enabled, choose *
 
 For visual fallback, select **Visual SLAM · camera on**, grant camera permission and press Start. Slowly move the rear camera across textured, well-lit surfaces. Avoid fast pans. A new capture creates a new coordinate origin. The camera needs to see the scene; pocket-only capture will not reconstruct geometry. Radio mode deliberately has no 3D export.
 
+Enable the camera recording checkbox for a sampled, no-audio preview (target 5 frames/s, subject to device and upload load). Stop and wait for confirmed finish before unplugging. The viewer lets you orbit/pan/zoom the raw or cleaned cloud, inspect camera poses and packet sensor/Wi-Fi data, scrub recorded JPEGs, and pick two measured points to estimate distance. Approximate reference dimensions remain independent checks; a picked voxel is not automatically an object endpoint or a wall.
+
+After capture, **Build video** creates a local MP4 using FFmpeg and ffprobe on PATH; **Load video** synchronizes playback to recorded acquisition times and corresponding packets. Older captures explicitly have no video. JPEG frames remain available if encoding fails. Video export is capped at 3,000 images, 10 minutes and 64 MiB; local cache budget is 1 GiB. See [recording contract](planning/RECORDING_VIEWER.md). Phone performance and camera orientation require handset verification before relying on a new build.
+
 For wireless development, see [setup](planning/SETUP.md). LAN HTTP is for a trusted network only; no internet-facing server is deployed. Phone queue currently holds 24 packets in memory. Long disconnections can drop new batches; killing the app can lose unacknowledged data. This is not an offline recorder yet.
 
 ## Checks

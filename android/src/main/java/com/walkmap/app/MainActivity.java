@@ -14,6 +14,7 @@ import android.text.InputType;
 import android.text.method.PasswordTransformationMethod;
 import android.view.View;
 import android.widget.ArrayAdapter;
+import android.widget.AdapterView;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
@@ -43,6 +44,7 @@ public final class MainActivity extends Activity {
     private EditText endpointField;
     private EditText tokenField;
     private CheckBox trustedLan;
+    private CheckBox recordCamera;
     private Spinner mode;
     private Button connect;
     private Button start;
@@ -67,6 +69,7 @@ public final class MainActivity extends Activity {
     private long previousScanRequestMs = -35_000;
     private String event = "Ready";
     private String interruption = "";
+    private String finalVisualStatus = "";
 
     @Override
     public void onCreate(Bundle state) {
@@ -119,6 +122,19 @@ public final class MainActivity extends Activity {
         mode.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
                 new String[]{"Radio survey · camera off", "Visual SLAM · camera on"}));
         body.addView(mode);
+        recordCamera = new CheckBox(this);
+        recordCamera.setText("Record camera snapshots · target 5 fps · no audio");
+        recordCamera.setChecked(true);
+        body.addView(recordCamera);
+        mode.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                refresh();
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {}
+        });
         wifiPermission = button(body, "Allow Wi-Fi observations", this::askWifiPermission);
         label(body, "Wi-Fi identifiers are hashed with a fresh salt for each session.");
         capabilities = label(body, "");
@@ -140,12 +156,14 @@ public final class MainActivity extends Activity {
         foreground = true;
         refreshCapabilities();
         handler.post(tick);
+        handler.post(framePump);
     }
 
     @Override
     protected void onPause() {
         foreground = false;
         handler.removeCallbacks(tick);
+        handler.removeCallbacks(framePump);
         if (capturing) {
             stopCapture("Capture ended when the app left the foreground. Waiting for receiver finish.");
         }
@@ -181,6 +199,19 @@ public final class MainActivity extends Activity {
             }
             refresh();
             handler.postDelayed(this, 1000);
+        }
+    };
+
+    private final Runnable framePump = new Runnable() {
+        @Override
+        public void run() {
+            if (!foreground) {
+                return;
+            }
+            if (capturing && visual != null && visual.hasPacket()) {
+                flush();
+            }
+            handler.postDelayed(this, 100);
         }
     };
 
@@ -251,7 +282,8 @@ public final class MainActivity extends Activity {
             return;
         }
         boolean visualMode = mode.getSelectedItemPosition() == 1;
-        if (visualMode && !prepareVisual()) {
+        boolean recording = visualMode && recordCamera.isChecked();
+        if (visualMode && !prepareVisual(recording)) {
             refresh();
             return;
         }
@@ -260,6 +292,7 @@ public final class MainActivity extends Activity {
         put(manifest, "capture_mode", visualMode ? "visual_slam" : "radio_survey");
         if (visualMode) {
             put(manifest, "arcore_depth", depthAvailable ? "supported" : "unavailable");
+            put(manifest, "camera_recording", recording);
         }
         try {
             upload = new Upload(endpoint, token, manifest, preferences);
@@ -271,6 +304,7 @@ public final class MainActivity extends Activity {
             return;
         }
         event = "Capturing in foreground";
+        finalVisualStatus = "";
         capturing = true;
         radio.start();
         if (cameraView != null) {
@@ -283,7 +317,7 @@ public final class MainActivity extends Activity {
     private boolean depthAvailable;
 
     @SuppressWarnings("deprecation")
-    private boolean prepareVisual() {
+    private boolean prepareVisual(boolean recording) {
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.CAMERA}, CAMERA_PERMISSION);
             return false;
@@ -306,7 +340,7 @@ public final class MainActivity extends Activity {
             arResumed = true;
 
             visual = new VisualCapture(arSession, depthAvailable,
-                    getWindowManager().getDefaultDisplay().getRotation());
+                    getWindowManager().getDefaultDisplay().getRotation(), recording);
             cameraView = new GLSurfaceView(this);
             cameraView.setEGLContextClientVersion(2);
             cameraView.setRenderer(visual);
@@ -330,9 +364,24 @@ public final class MainActivity extends Activity {
             cameraView.onPause();
         }
         flush();
+        event = reason;
+        if (visual != null) {
+            visual.finishRecording(() -> handler.post(this::finishCapture));
+        } else {
+            finishCapture();
+        }
+        refresh();
+    }
+
+    private void finishCapture() {
+        if (visual != null) {
+            while (visual.hasPacket()) {
+                flush();
+            }
+            finalVisualStatus = visual.displayStatus();
+        }
         releaseVisual();
         upload.stop();
-        event = reason;
         refresh();
     }
 
@@ -392,7 +441,9 @@ public final class MainActivity extends Activity {
         put(payload, "wifi", wifi);
         put(payload, "timestamp_ns", SystemClock.elapsedRealtimeNanos());
         try {
-            upload.offer(payload);
+            if (!upload.offer(payload) && visual != null) {
+                visual.packetDropped(payload);
+            }
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }
@@ -416,6 +467,8 @@ public final class MainActivity extends Activity {
         stop.setEnabled(capturing);
         discard.setVisibility(!capturing && upload != null && upload.canDiscard() ? View.VISIBLE : View.GONE);
         mode.setEnabled(!locked);
+        recordCamera.setVisibility(mode.getSelectedItemPosition() == 1 ? View.VISIBLE : View.GONE);
+        recordCamera.setEnabled(!locked);
         endpointField.setEnabled(!locked);
         tokenField.setEnabled(!locked);
         trustedLan.setEnabled(!locked);
@@ -426,7 +479,8 @@ public final class MainActivity extends Activity {
         status.setText(captureStatus
                 + (upload == null ? "" : "\n" + upload.status())
                 + (radio == null ? "" : "\n" + radio.status())
-                + (visual == null ? "" : "\n" + visual.status)
+                + (visual != null ? "\n" + visual.displayStatus()
+                : finalVisualStatus.isEmpty() ? "" : "\n" + finalVisualStatus)
                 + (interruption.isEmpty() ? "" : "\n" + interruption));
     }
 
