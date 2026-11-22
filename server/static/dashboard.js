@@ -1,5 +1,6 @@
 import { CloudViewer } from "./viewer/cloud.js";
 import { Playback } from "./viewer/playback.js";
+import { MeshPanel } from "./viewer/mesh.js";
 
 const byId = (id) => document.getElementById(id);
 const api = "/api/sessions";
@@ -30,6 +31,7 @@ const playback = new Playback(
   },
   (pose) => cloud?.setPose(pose),
 );
+const mesh = new MeshPanel(request, cloud, () => showCloud(false));
 
 async function request(path, options = {}, token = state.token) {
   const headers = new Headers(options.headers);
@@ -73,6 +75,7 @@ function setSession(id) {
   byId("reference").reset();
   byId("locate").reset();
   playback.reset(id);
+  mesh.reset(id);
   showCloud(true);
 }
 
@@ -118,6 +121,7 @@ function showSession(session) {
     : "No geometric observations. This capture has no tracked visual world points to map or export.";
   state.hasPoints = session.fused_points > 0;
   playback.updateSession(session);
+  mesh.update(session);
   updateVisual();
   const stats = {
     Packets: session.packets,
@@ -238,6 +242,8 @@ byId("connect").addEventListener("submit", (event) => {
 
 byId("cloud-fit").addEventListener("click", () => cloud?.fit());
 byId("cloud-measure").addEventListener("click", (event) => {
+  mesh.hide();
+  showCloud(false);
   const button = event.currentTarget;
   const enabled = button.getAttribute("aria-pressed") !== "true";
   button.setAttribute("aria-pressed", String(enabled));
@@ -298,6 +304,7 @@ byId("locate").addEventListener("submit", async (event) => {
 });
 
 byId("cloud-raw").addEventListener("click", () => {
+  mesh.hide();
   state.cleanController?.abort();
   state.useCleanCloud = false;
   showCloud(true);
@@ -310,6 +317,7 @@ function cleanupQuery() {
 async function previewCleanup() {
   const form = byId("cleanup-settings");
   if (!form.reportValidity()) return;
+  mesh.hide();
   state.cleanController?.abort();
   state.cleanController = new AbortController();
   const { signal } = state.cleanController;
@@ -322,6 +330,7 @@ async function previewCleanup() {
     const result = await (await request(api + "/" + id + "/cleanup?" + query, { signal }, token)).json();
     if (signal.aborted) return;
     state.cleanCloud = result.filtered_points;
+    cloud?.hideSurface();
     state.useCleanCloud = true;
     showCloud(true);
     const { confidence, radius_metres, min_neighbors } = result.parameters;
