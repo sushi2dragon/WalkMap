@@ -2,6 +2,7 @@
 
 import base64
 import json
+import shutil
 import unittest
 import zipfile
 from io import BytesIO
@@ -82,6 +83,56 @@ class MeshApiTests(unittest.TestCase):
         self.assertEqual(self.client.get(self.base + "/assets/model.zip", headers=self.auth).status_code, 409)
         self.assertEqual(self.client.post(self.root + "/mesh/video", headers=self.auth).status_code, 409)
         self.assertEqual(self.client.get(self.root + "/mesh/unknown", headers=self.auth).status_code, 422)
+
+    def test_prepared_dense_assets_are_private_and_never_trigger_inference(self):
+        self.capture()
+        self.finish()
+        endpoint = self.root + "/mesh/dense"
+        with patch("server.mesh_routes.build_textured_mesh", side_effect=AssertionError("unexpected mesh build")):
+            state = self.client.get(endpoint, headers=self.auth).json()
+            self.assertEqual(state["status"], "not_built")
+            self.assertFalse(state["can_build"])
+            self.assertEqual(self.client.post(endpoint, headers=self.auth).status_code, 409)
+        self.assertEqual(self.client.post(self.base, headers=self.auth).json()["status"], "ready")
+
+        session = self.root.rsplit("/", 1)[1]
+        cache = self.directory / "mesh-cache"
+        folder = cache / (session + "-dense-v1")
+        shutil.copytree(cache / (session + "-depth-v1"), folder)
+        self.assertEqual(self.client.get(endpoint, headers=self.auth).status_code, 422)
+        manifest = folder / "mesh.json"
+        description = json.loads(manifest.read_text(encoding="utf-8"))
+        description["report"]["geometry_source"] = "da3_inferred"
+        manifest.write_text(json.dumps(description), encoding="utf-8")
+        self.assertEqual(self.client.get(endpoint, headers=self.auth).json()["status"], "not_built")
+
+        svg = b'<svg xmlns="http://www.w3.org/2000/svg" width="10" height="12"/>'
+        (folder / "floorplan.svg").write_bytes(svg)
+        (folder / "floorplan.json").write_text('{"status":"incomplete"}', encoding="utf-8")
+        (folder / "floorplan-other.svg").write_bytes(svg)
+        with zipfile.ZipFile(folder / "model.zip", "w") as bundle:
+            for name in ("floorplan.svg", "floorplan.json", "model.obj"):
+                bundle.write(folder / name, name)
+
+        for path in ("", "/assets/floorplan.svg", "/assets/floorplan.json", "/assets/model.zip"):
+            self.assertEqual(self.client.get(endpoint + path).status_code, 401)
+        result = self.client.get(endpoint, headers=self.auth).json()
+        self.assertEqual(result["status"], "ready")
+        self.assertEqual(result["report"]["geometry_source"], "da3_inferred")
+        self.assertEqual(self.client.post(endpoint, headers=self.auth).status_code, 409)
+        preview = self.client.get(endpoint + "/assets/floorplan.svg", headers=self.auth)
+        self.assertEqual(preview.headers["content-type"], "image/svg+xml")
+        self.assertIn("attachment", preview.headers["content-disposition"])
+        self.assertEqual(preview.content, svg)
+        self.assertEqual(self.client.get(endpoint + "/assets/floorplan.json", headers=self.auth).json(),
+                         {"status": "incomplete"})
+        self.assertEqual(self.client.get(endpoint + "/assets/floorplan-other.svg", headers=self.auth).status_code, 404)
+        self.assertEqual(self.client.get(self.base + "/assets/floorplan.svg", headers=self.auth).status_code, 404)
+        archive = self.client.get(endpoint + "/assets/model.zip", headers=self.auth)
+        with zipfile.ZipFile(BytesIO(archive.content)) as bundle:
+            self.assertEqual(bundle.read("floorplan.svg"), svg)
+        with patch("server.mesh_routes.MAX_PLAN_BYTES", 1):
+            self.assertEqual(self.client.get(endpoint + "/assets/floorplan.svg", headers=self.auth).status_code, 404)
 
     def test_budget_failure_leaves_no_cache_or_changed_capture(self):
         self.capture()

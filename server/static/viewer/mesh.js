@@ -32,6 +32,7 @@ export class MeshPanel {
     });
     byId("mesh-build").addEventListener("click", () => this.action());
     byId("mesh-download").addEventListener("click", () => this.download());
+    byId("mesh-plan").addEventListener("click", () => this.togglePlan());
     this.reset("");
   }
 
@@ -39,6 +40,7 @@ export class MeshPanel {
     this.viewEpoch = (this.viewEpoch ?? 0) + 1;
     this.controller?.abort();
     this.controller = new AbortController();
+    this.closePlan();
     this.cloud?.clearSurface();
     this.id = id;
     this.state = null;
@@ -50,12 +52,14 @@ export class MeshPanel {
     byId("mesh-status").textContent = id ? "Checking textured mesh…" : "Select a capture.";
     byId("mesh-build").disabled = true;
     byId("mesh-download").disabled = true;
+    byId("mesh-plan").hidden = this.kind !== "dense";
     if (id) this.check();
   }
 
   hide() {
     this.viewEpoch += 1;
     this.cloud?.hideSurface();
+    this.closePlan();
   }
 
   update(session) {
@@ -78,12 +82,18 @@ export class MeshPanel {
   show(state) {
     this.state = state;
     const ready = state.status === "ready";
-    byId("mesh-build").textContent = ready ? "Show textured mesh" : "Build depth patches";
+    const dense = this.kind === "dense";
+    byId("mesh-build").textContent = dense ? "Show dense estimated surfaces"
+      : ready ? "Show textured mesh" : this.kind === "video" ? "Show video-derived mesh" : "Build depth patches";
     byId("mesh-build").disabled = this.busy || !this.cloud || (!ready && !(state.can_build && this.finished));
     byId("mesh-download").disabled = !ready || this.busy;
-    const label = this.kind === "video" ? "Video-derived experimental mesh" : "Measured-depth textured patches";
+    byId("mesh-plan").disabled = !dense || !ready || Boolean(this.planController);
+    if (!ready) this.closePlan();
+    const label = dense ? "Dense estimated surfaces"
+      : this.kind === "video" ? "Video-derived experimental mesh" : "Measured-depth textured patches";
     byId("mesh-status").textContent = label + ": " + (
-      ready ? "ready. Missing surfaces remain open; triangles interpolate between supported points."
+      ready ? (dense ? "ready. Inferred surfaces are incomplete; measured room dimensions are unavailable."
+        : "ready. Missing surfaces remain open; triangles interpolate between supported points.")
       : state.status === "no_supported_surface" ? "no triangles passed the geometry checks."
       : state.reason ?? state.status);
     byId("mesh-report").textContent = state.report ? JSON.stringify(state.report, null, 2) : "";
@@ -123,12 +133,14 @@ export class MeshPanel {
       byId("cloud-measure").setAttribute("aria-pressed", "false");
       byId("cloud-raw").setAttribute("aria-pressed", "false");
       byId("cleanup-preview").setAttribute("aria-pressed", "false");
-      byId("sample").textContent = "Textured surface patches; switch to a point cloud to inspect measured samples.";
+      byId("sample").textContent = this.kind === "dense"
+        ? "Inferred textured surfaces. Switch to a point cloud to inspect measured samples."
+        : "Textured surface patches. Switch to a point cloud to inspect measured samples.";
     }
   }
 
   async action() {
-    if (this.busy) return;
+    if (this.busy || (this.kind !== "depth" && this.state?.status !== "ready")) return;
     const { signal } = this.controller;
     const base = this.base;
     const epoch = ++this.viewEpoch;
@@ -153,6 +165,60 @@ export class MeshPanel {
         this.busy = false;
         byId("mesh-build").disabled = !this.cloud || !(this.state?.status === "ready" || (this.state?.can_build && this.finished));
         byId("mesh-download").disabled = this.state?.status !== "ready";
+      }
+    }
+  }
+
+  closePlan() {
+    this.planController?.abort();
+    this.planController = null;
+    if (this.planUrl) URL.revokeObjectURL(this.planUrl);
+    this.planUrl = null;
+    byId("mesh-plan-image").removeAttribute("src");
+    byId("mesh-plan-panel").hidden = true;
+    const button = byId("mesh-plan");
+    button.textContent = "Open plan evidence";
+    button.setAttribute("aria-expanded", "false");
+    button.disabled = this.kind !== "dense" || this.state?.status !== "ready";
+  }
+
+  async togglePlan() {
+    if (this.kind !== "dense" || this.state?.status !== "ready" || this.planController) return;
+    if (this.planUrl) {
+      this.closePlan();
+      return;
+    }
+    this.planController = new AbortController();
+    const { signal } = this.planController;
+    const button = byId("mesh-plan");
+    button.disabled = true;
+    button.textContent = "Loading plan evidence…";
+    let url;
+    try {
+      const blob = await bounded(await this.request(this.base + "/assets/floorplan.svg", { signal }),
+        4 * 1024 * 1024, "image/svg+xml");
+      if (signal.aborted) return;
+      url = URL.createObjectURL(blob);
+      const preview = new Image();
+      preview.src = url;
+      await preview.decode();
+      if (signal.aborted) return;
+      byId("mesh-plan-image").src = url;
+      this.planUrl = url;
+      url = null;
+      byId("mesh-plan-panel").hidden = false;
+      button.textContent = "Close plan evidence";
+      button.setAttribute("aria-expanded", "true");
+    } catch (error) {
+      if (!signal.aborted) {
+        byId("mesh-status").textContent = "Plan evidence unavailable. " + error.message;
+        button.textContent = "Open plan evidence";
+      }
+    } finally {
+      if (url) URL.revokeObjectURL(url);
+      if (!signal.aborted) {
+        this.planController = null;
+        button.disabled = this.state?.status !== "ready";
       }
     }
   }

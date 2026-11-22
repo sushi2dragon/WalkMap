@@ -44,11 +44,16 @@
         </div>
         <p id="measurement" role="status"></p>
         <div class="actions">
-          <label>Textured surface <select id="mesh-kind"><option value="depth">Recorded depth + photos</option><option value="video">Video-derived experiment</option></select></label>
+          <label>Textured surface <select id="mesh-kind"><option value="depth">Recorded depth + photos</option><option value="video">Video-derived experiment</option><option value="dense">Dense estimated surfaces</option></select></label>
           <button type="button" id="mesh-build" disabled>Build depth patches</button>
           <button type="button" id="mesh-download" disabled>Download textured OBJ bundle</button>
+          <button type="button" id="mesh-plan" aria-controls="mesh-plan-panel" aria-expanded="false" hidden disabled>Open plan evidence</button>
         </div>
         <p id="mesh-status" role="status"></p>
+        <div id="mesh-plan-panel" hidden>
+          <p>Inferred plan evidence is incomplete. A measured floor plan is unavailable.</p>
+          <div class="frame-view"><img id="mesh-plan-image" alt="Inferred plan evidence from the selected capture"></div>
+        </div>
         <details><summary>Mesh evidence and rejected triangles</summary><pre id="mesh-report"></pre></details>
         <form id="cleanup-settings" class="reference geometry-only">
           <label>Minimum confidence <input name="confidence" value=".4" min="0" max="1" step="any" type="number" required></label>
