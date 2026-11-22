@@ -1,0 +1,14 @@
+# Isolated Python 3.10 environment; install CPU torch wheels first (see planning/DENSE_RECONSTRUCTION.md).
+torch==2.7.1
+torchvision==0.22.1
+numpy==1.26.4
+scipy==1.15.3
+opencv-python-headless==4.11.0.86
+pillow==12.3.0
+huggingface_hub==2.4.0
+safetensors==0.8.0
+omegaconf==2.4.0
+einops==0.8.2
+evo==1.38.0
+addict==2.4.0
+imageio==2.38.0

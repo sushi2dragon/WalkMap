@@ -193,6 +193,8 @@ def run(args):
         "pose_container_check": "Returned poses match supplied poses by API contract; this does not validate depth scale.",
         "trajectory_alignment": model.alignment_diagnostics,
         "model_image_rotation_degrees": rotations,
+        "artifact_sha256": {name: hashlib.sha256((args.output / name).read_bytes()).hexdigest()
+                            for name in ("prediction.npz", "frames.json")},
         "limitations": "Learned dense depth is inferred, not measured. Pose-derived scale and surface accuracy require independent checks.",
     }
     (args.output / "inference-report.json").write_text(json.dumps(report, indent=2, allow_nan=False))

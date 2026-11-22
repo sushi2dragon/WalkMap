@@ -180,7 +180,7 @@ def _frame_mesh(depth, confidence, extrinsics, intrinsics, calibration, stride, 
         & (area > 2e-7)
     ]
     counts = {"candidates": count, "rejected": count - len(faces),
-              "low_confidence_samples": np.count_nonzero(~confidence_ok).item()}
+              "low_confidence_samples": int(np.count_nonzero(~confidence_ok))}
     if not len(faces):
         return None, counts
     vertices, mapping = np.unique(faces, return_inverse=True)
@@ -258,7 +258,7 @@ def _continuous_spans(projected, heights, views, separate, settings):
         lower, upper = np.percentile(heights[close], (5, 95))
         if end-start >= .35 and upper-lower >= settings.min_plane_height_metres:
             occupied.update(columns)
-            intervals.append((start, end, upper-lower, np.count_nonzero(close).item(), len(set(views[close]))))
+            intervals.append((start, end, upper-lower, int(np.count_nonzero(close)), len(set(views[close]))))
     return intervals
 
 

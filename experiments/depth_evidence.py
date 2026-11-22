@@ -27,7 +27,10 @@ def artifact_digest(path, maximum):
         if stream.tell() > maximum:
             raise ValueError(f"{path.name} exceeds the artifact size limit")
         stream.seek(0)
-        return hashlib.file_digest(stream, "sha256").hexdigest()
+        digest = hashlib.sha256()
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+        return digest.hexdigest()
 
 
 def verify_artifact_binding(prediction, frames):
