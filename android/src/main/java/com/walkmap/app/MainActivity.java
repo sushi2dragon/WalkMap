@@ -13,6 +13,7 @@ import android.os.SystemClock;
 import android.text.InputType;
 import android.text.method.PasswordTransformationMethod;
 import android.view.View;
+import android.view.WindowManager;
 import android.widget.ArrayAdapter;
 import android.widget.AdapterView;
 import android.widget.Button;
@@ -162,6 +163,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onPause() {
         foreground = false;
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         handler.removeCallbacks(tick);
         handler.removeCallbacks(framePump);
         if (capturing) {
@@ -462,6 +464,11 @@ public final class MainActivity extends Activity {
     }
 
     private void refresh() {
+        int keepScreenOn = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
+        int captureScreenFlag = foreground && capturing ? keepScreenOn : 0;
+        if ((getWindow().getAttributes().flags & keepScreenOn) != captureScreenFlag) {
+            getWindow().setFlags(captureScreenFlag, keepScreenOn);
+        }
         boolean locked = capturing || (activeUpload != null && !activeUpload.canReplace());
         start.setEnabled(!locked);
         stop.setEnabled(capturing);
