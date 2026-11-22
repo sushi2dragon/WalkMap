@@ -1,6 +1,7 @@
 """Check inferred depth scale against same-packet ARCore depth observations."""
 
 import argparse
+import hashlib
 import json
 import math
 import sqlite3
@@ -18,6 +19,40 @@ MIN_PAIRS = 30
 MIN_RAW_CONFIDENCE = .4
 INPUT_ARRAYS = ("depth", "conf", "extrinsics", "intrinsics")
 METHOD = "raw_depth_scale_calibrated_inferred"
+
+
+def artifact_digest(path, maximum):
+    with path.open("rb") as stream:
+        stream.seek(0, 2)
+        if stream.tell() > maximum:
+            raise ValueError(f"{path.name} exceeds the artifact size limit")
+        stream.seek(0)
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def verify_artifact_binding(prediction, frames):
+    report = prediction.with_name("inference-report.json")
+    try:
+        with report.open("rb") as stream:
+            data = stream.read(1024 * 1024 + 1)
+    except FileNotFoundError as exc:
+        raise ValueError("Prediction requires a sibling inference-report.json") from exc
+    if len(data) > 1024 * 1024:
+        raise ValueError("Inference report exceeds 1 MiB")
+    expected = json.loads(data)
+    expected = expected.get("artifact_sha256") if isinstance(expected, dict) else None
+    if not isinstance(expected, dict):
+        raise ValueError("Inference report lacks prediction and frame digests")
+    verified = {}
+    for name, path, limit in (
+        ("prediction.npz", prediction, MAX_NPZ_BYTES),
+        ("frames.json", frames, MAX_MANIFEST_BYTES),
+    ):
+        digest = artifact_digest(path, limit)
+        if digest != expected.get(name):
+            raise ValueError(f"{name} digest does not match inference-report.json")
+        verified[name] = digest
+    return verified
 
 
 def read_prediction(path):
@@ -185,6 +220,7 @@ def evaluate(training, heldout):
 def run(database, session, npz_path, frames_path, output, write_calibrated):
     if output.exists():
         raise FileExistsError(f"Output directory already exists: {output}")
+    digests = verify_artifact_binding(npz_path, frames_path)
     arrays = read_prediction(npz_path)
     frames = read_manifest(frames_path, len(arrays["depth"]))
     evidence, details = [], []
@@ -200,6 +236,7 @@ def run(database, session, npz_path, frames_path, output, write_calibrated):
                    {"status": "not_recommended", "recommended_scale": None, "reason": "requires_two_paired_frames"})
     report = {
         "session": session, "paired_frames": details, "calibration": calibration,
+        "artifact_sha256": digests,
         "limits": {
             "min_samples_per_frame": MIN_PAIRS, "min_raw_depth_confidence": MIN_RAW_CONFIDENCE,
             "fit": "Train on first paired frame in manifest order, validate on second only.",
@@ -213,7 +250,9 @@ def run(database, session, npz_path, frames_path, output, write_calibrated):
         converted = depth.astype(np.result_type(depth.dtype, np.float32)) * calibration["recommended_scale"]
         if not np.isfinite(converted[np.isfinite(depth)]).all():
             raise ValueError("Scaled depth exceeds the numeric range")
-        np.savez_compressed(output / "calibrated.npz", **{**arrays, "depth": converted})
+        calibrated = output / "calibrated.npz"
+        np.savez_compressed(calibrated, **{**arrays, "depth": converted})
+        digests["calibrated.npz"] = artifact_digest(calibrated, MAX_NPZ_BYTES)
         report["calibrated_npz"] = "calibrated.npz"
     (output / "depth-evidence.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     return report

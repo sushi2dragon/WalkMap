@@ -1,5 +1,6 @@
 """Exercise same-frame projected depth evidence and held-out scale decisions."""
 
+import hashlib
 import importlib.util
 import json
 import math
@@ -94,12 +95,36 @@ class DepthEvidenceTests(unittest.TestCase):
                                 extrinsics=np.stack([matrix] * 3), intrinsics=np.stack([intrinsics] * 3))
             original_db, original_npz = database.read_bytes(), prediction.read_bytes()
             output = root / "calibration"
+            with self.assertRaisesRegex(ValueError, "requires a sibling inference-report.json"):
+                run(database, "fixture", prediction, manifest, output, True)
+            self.assertFalse(output.exists())
+
+            def digest(path):
+                return hashlib.sha256(path.read_bytes()).hexdigest()
+
+            source_hashes = {"prediction.npz": digest(prediction), "frames.json": digest(manifest)}
+            (root / "inference-report.json").write_text(json.dumps({"artifact_sha256": source_hashes}))
+            other_prediction = root / "other.npz"
+            np.savez_compressed(other_prediction, depth=depth + .1, conf=confidence,
+                                extrinsics=np.stack([matrix] * 3), intrinsics=np.stack([intrinsics] * 3))
+            with self.assertRaisesRegex(ValueError, "prediction.npz digest does not match"):
+                run(database, "fixture", other_prediction, manifest, output, True)
+            self.assertFalse(output.exists())
+            other_manifest = root / "other-frames.json"
+            other_manifest.write_text(json.dumps({"frames": metadata[::-1]}))
+            with self.assertRaisesRegex(ValueError, "frames.json digest does not match"):
+                run(database, "fixture", prediction, other_manifest, output, True)
+            self.assertFalse(output.exists())
+
             report = run(database, "fixture", prediction, manifest, output, True)
             self.assertEqual([frame["sequence"] for frame in report["paired_frames"]], [7, 8])
             self.assertEqual(report["calibration"]["method"], "raw_depth_scale_calibrated_inferred")
             with np.load(output / "calibrated.npz") as calibrated:
                 np.testing.assert_array_equal(calibrated["conf"], confidence)
                 np.testing.assert_allclose(calibrated["depth"], depth * 2.)
+            self.assertEqual(report["artifact_sha256"], {
+                **source_hashes, "calibrated.npz": digest(output / "calibrated.npz"),
+            })
             self.assertEqual(database.read_bytes(), original_db)
             self.assertEqual(prediction.read_bytes(), original_npz)
             with self.assertRaises(FileExistsError):
