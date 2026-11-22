@@ -23,7 +23,8 @@ class DenseSurfaceTests(unittest.TestCase):
         self.directory = Path(temporary.name)
         Image.new("RGB", (64, 64), "orange").save(self.directory / "native.jpg")
 
-    def fixture(self, depth, confidence, ext=None, k=None, pose=None, native_k=None):
+    def fixture(self, depth, confidence, ext=None, k=None, pose=None, native_k=None,
+                other_confidence=None, repeat_pose=False):
         h, w = depth.shape
         cv_transform = np.diag([1, -1, -1])
         if ext is None:
@@ -35,11 +36,21 @@ class DenseSurfaceTests(unittest.TestCase):
         if native_k is None:
             native_k = [40, 40, 32, 32]
         npz = self.directory / "prediction.npz"
-        np.savez(npz, depth=depth[None], conf=confidence[None], extrinsics=np.array([ext]), intrinsics=np.array([k]))
+        depths, confidences, extrinsics, intrinsics = [depth], [confidence], [ext], [k]
+        frames = [{"sequence": 17, "jpeg_path": "native.jpg", "pose": pose, "intrinsics": native_k}]
+        if other_confidence is not None:
+            displacement = np.array([0 if repeat_pose else .10, 0, 0])
+            other_ext = np.array(ext, dtype=float)
+            other_ext[:, 3] -= other_ext[:, :3] @ displacement
+            other_pose = [*(np.asarray(pose[:3]) + displacement).tolist(), *pose[3:]]
+            depths.append(depth)
+            confidences.append(other_confidence)
+            extrinsics.append(other_ext)
+            intrinsics.append(k)
+            frames.append({**frames[0], "sequence": 18, "pose": other_pose})
+        np.savez(npz, depth=depths, conf=confidences, extrinsics=extrinsics, intrinsics=intrinsics)
         metadata = self.directory / "frames.json"
-        metadata.write_text(json.dumps({"frames": [
-            {"sequence": 17, "jpeg_path": "native.jpg", "pose": pose, "intrinsics": native_k},
-        ]}))
+        metadata.write_text(json.dumps({"frames": frames}))
         return npz, metadata
 
     def build(self, inputs, name="result", **kwargs):
@@ -108,28 +119,49 @@ class DenseSurfaceTests(unittest.TestCase):
         depth = np.full((81, 81), 2.0)
         confidence = np.ones(depth.shape)
         confidence[:, 30:51] = 0
-        inputs = self.fixture(depth, confidence)
+        inputs = self.fixture(depth, confidence, other_confidence=confidence)
         gravity = np.array([0.0, 2.0, 0.0])
-        _, [patch], plan, output = self.build(inputs, anchor_up=gravity, measured_points=[[6, -1, 1]])
+        _, patches, plan, output = self.build(inputs, anchor_up=gravity, measured_points=[[6, -1, 1]])
         np.testing.assert_allclose(gravity, [0, 2, 0])
         self.assertEqual(plan["anchor_up"], [0, 1, 0])
         self.assertEqual(plan["unobserved_boundaries"], "unknown")
         self.assertEqual((plan["floor"], plan["ceiling"]), ("unclassified", "unclassified"))
-        self.assertEqual(plan["independent_measured_points"], 1)
+        self.assertEqual(plan["recorded_depth_reference_points"], 1)
         self.assertEqual(len(plan["segments"]), 2)
         for segment in plan["segments"]:
             a, b = segment["start_metres"], segment["end_metres"]
             self.assertGreater(a[0] * b[0], 0)
             self.assertAlmostEqual(a[1], -2)
             self.assertAlmostEqual(b[1], -2)
+            self.assertEqual(segment["support_views"], 2)
         svg = (output / "floorplan.svg").read_text()
-        self.assertIn("Independent", svg.replace("independent", "Independent"))
+        self.assertIn("Blue dots: recorded depth reference", svg)
         tree = ElementTree.fromstring(svg)
         self.assertEqual(len(tree.findall(".//{http://www.w3.org/2000/svg}line")), 2)
         self.assertFalse(tree.findall(".//{http://www.w3.org/2000/svg}polygon"))
-        _, [different_up], changed, _ = self.build(inputs, "alternate", anchor_up=(0, 0, 1))
-        self.assertEqual(different_up["vertices"], patch["vertices"])
+        _, different_up, changed, _ = self.build(inputs, "alternate", anchor_up=(0, 0, 1))
+        self.assertEqual(different_up, patches)
         self.assertEqual(changed["segments"], [])
+
+    def test_disconnected_high_low_support_does_not_form_a_wall(self):
+        depth = np.full((81, 81), 2.0)
+        high, low = np.zeros(depth.shape), np.zeros(depth.shape)
+        high[:17] = 1
+        low[-17:] = 1
+        _, _, islands, _ = self.build(self.fixture(depth, high + low, other_confidence=high + low))
+        self.assertEqual(islands["segments"], [])
+        _, _, split_views, _ = self.build(self.fixture(depth, high, other_confidence=low), "views")
+        self.assertEqual(split_views["segments"], [])
+
+    def test_one_view_and_repeated_pose_do_not_propose_walls(self):
+        depth = np.full((81, 81), 2.0)
+        confidence = np.ones_like(depth)
+        _, _, one, _ = self.build(self.fixture(depth, confidence))
+        self.assertEqual(one["segments"], [])
+        _, _, repeated, _ = self.build(
+            self.fixture(depth, confidence, other_confidence=confidence, repeat_pose=True), "repeat",
+        )
+        self.assertEqual(repeated["segments"], [])
 
     def test_empty_confidence_reports_no_supported_surface_and_stride_is_bounded(self):
         depth = np.ones((5, 5))

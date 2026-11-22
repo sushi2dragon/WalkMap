@@ -200,53 +200,113 @@ def _plan_axes(anchor_up):
     return np.column_stack((east, np.cross(east, up), up))
 
 
-def _vertical_candidates(cloud, bases, settings):
-    local = cloud @ bases
-    _, selected = np.unique(np.floor(local / .06), axis=0, return_index=True)
-    fit = local[selected]
-    if len(fit) > MAX_FIT_POINTS:
-        fit = fit[np.linspace(0, len(fit)-1, MAX_FIT_POINTS, dtype=int)]
-    candidates = []
+def _vertical_samples(patches, bases):
+    centers, normals, views = [], [], []
+    for index, patch in enumerate(patches):
+        xyz = np.asarray(patch["vertices"]).reshape(-1, 3) @ bases
+        faces = np.asarray(patch["triangles"]).reshape(-1, 3)
+        corners = xyz[faces]
+        normal = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+        length = np.linalg.norm(normal, axis=1)
+        vertical = (length > 0) & (np.abs(normal[:, 2]) <= length * .342)
+        if not vertical.any():
+            continue
+        centers.append(corners[vertical].mean(axis=1))
+        horizontal = normal[vertical, :2]
+        normals.append(horizontal / np.linalg.norm(horizontal, axis=1, keepdims=True))
+        views.append(np.full(np.count_nonzero(vertical), index, dtype=int))
+    if not centers:
+        return np.empty((0, 3)), np.empty((0, 2)), np.empty(0, dtype=int)
+    xyz, normals, views = np.concatenate(centers), np.concatenate(normals), np.concatenate(views)
+    # Each view gets one vote per small spatial cell, irrespective of image resolution.
+    _, order = np.unique(np.column_stack((np.floor(xyz / .045), views)), axis=0, return_index=True)
+    if len(order) > MAX_FIT_POINTS:
+        order = order[np.linspace(0, len(order)-1, MAX_FIT_POINTS, dtype=int)]
+    return xyz[order], normals[order], views[order]
+
+
+def _continuous_spans(projected, heights, views, separate, settings):
+    along_step = min(.15, settings.plane_gap_metres / 2)
+    height_step = .15
+    bands_needed = int(np.ceil(settings.min_plane_height_metres / height_step)) + 1
+    along = np.floor(projected / along_step).astype(int)
+    height = np.floor(heights / height_step).astype(int)
+    cells, views_at_cell = {}, {}
+    for x, y, view in np.unique(np.column_stack((along, height, views)), axis=0):
+        views_at_cell.setdefault((x, y), []).append(view)
+    for (x, y), contributors in views_at_cell.items():
+        if separate[np.ix_(contributors, contributors)].any():
+            cells.setdefault(y, set()).add(x)
+
+    rectangles = []
+    for first in sorted(cells):
+        common = cells[first].intersection(*(cells.get(y, ()) for y in range(first+1, first+bands_needed)))
+        if not common:
+            continue
+        ordered = np.array(sorted(common))
+        for run in np.split(ordered, np.flatnonzero(np.diff(ordered) > 1) + 1):
+            if len(run) * along_step >= .35:
+                rectangles.append((len(run), int(run[0]), int(run[-1]), first))
+    occupied = set()
+    intervals = []
+    for _, lo, hi, first in sorted(rectangles, reverse=True):
+        columns = set(range(lo, hi+1))
+        if occupied & columns:
+            continue
+        close = (along >= lo) & (along <= hi) & (height >= first) & (height < first+bands_needed)
+        start, end = np.percentile(projected[close], (2, 98))
+        lower, upper = np.percentile(heights[close], (5, 95))
+        if end-start >= .35 and upper-lower >= settings.min_plane_height_metres:
+            occupied.update(columns)
+            intervals.append((start, end, upper-lower, np.count_nonzero(close).item(), len(set(views[close]))))
+    return intervals
+
+
+def _vertical_candidates(patches, camera_positions, bases, settings):
+    samples, normals, views = _vertical_samples(patches, bases)
+    if len(camera_positions) < 2:
+        return []
+    translations = np.asarray(camera_positions)
+    separate = np.linalg.norm(translations[:, None] - translations[None, :], axis=2) >= .05
+    if not separate.any():
+        return []
+    found = []
     rng = np.random.default_rng(42)
-    for _ in range(6):
-        if len(fit) < 24:
+    for _ in range(8):
+        if len(samples) < 24:
             break
-        horizontal = fit[:, :2]
         best_indices = np.empty(0, dtype=int)
-        for ia, ib in rng.integers(0, len(fit), (192, 2)):
-            edge = horizontal[ib] - horizontal[ia]
-            length = np.linalg.norm(edge)
-            if length < .35:
-                continue
-            normal = np.array((-edge[1], edge[0])) / length
-            distances = np.abs((horizontal[:, 0]-horizontal[ia, 0])*normal[0]
-                               + (horizontal[:, 1]-horizontal[ia, 1])*normal[1])
-            inliers = np.flatnonzero(distances <= settings.plane_tolerance_metres)
-            if len(inliers) > len(best_indices):
-                best_indices = inliers
+        for index in rng.choice(len(samples), size=min(192, len(samples)), replace=False):
+            normal = normals[index]
+            position = samples[index, :2]
+            distances = np.abs((samples[:, 0] - position[0])*normal[0] + (samples[:, 1] - position[1])*normal[1])
+            normal_agrees = np.abs(normals[:, 0]*normal[0] + normals[:, 1]*normal[1]) >= .94
+            indices = np.flatnonzero((distances <= settings.plane_tolerance_metres) & normal_agrees)
+            if len(indices) > len(best_indices):
+                best_indices = indices
+                reference = normal
         if len(best_indices) < 24:
             break
-        supported = fit[best_indices]
-        center = np.mean(supported[:, :2], axis=0)
-        _, axes = np.linalg.eigh(np.cov(supported[:, :2].T))
-        direction = axes[:, 1]
-        span = (supported[:, :2] - center) @ direction
-        order = np.argsort(span, kind="stable")
-        groups = np.split(order, np.flatnonzero(np.diff(span[order]) > settings.plane_gap_metres) + 1)
-        for group in groups:
-            if len(group) < 24:
-                continue
-            start, end = np.percentile(span[group], (2, 98))
-            lower, upper = np.percentile(supported[group, 2], (5, 95))
-            if end-start < .35 or upper-lower < settings.min_plane_height_metres:
-                continue
-            candidates.append({
-                "source": SOURCE, "start_metres": (center+start*direction).tolist(),
-                "end_metres": (center+end*direction).tolist(),
-                "height_span_metres": float(upper-lower), "support_voxels": len(group),
+        matching = samples[best_indices]
+        matching_normals = normals[best_indices]
+        signs = np.where(matching_normals @ reference < 0, -1, 1)
+        normal = np.median(matching_normals * signs[:, None], axis=0)
+        normal /= np.linalg.norm(normal)
+        direction = np.array((-normal[1], normal[0]))
+        origin = np.median(matching[:, :2] @ normal) * normal
+        projected = (matching[:, :2] - origin) @ direction
+        for start, end, height, support, view_count in _continuous_spans(
+            projected, matching[:, 2], views[best_indices], separate, settings,
+        ):
+            found.append({
+                "source": SOURCE, "start_metres": (origin+start*direction).tolist(),
+                "end_metres": (origin+end*direction).tolist(), "height_span_metres": float(height),
+                "support_voxels": support, "support_views": view_count,
             })
-        fit = np.delete(fit, best_indices, axis=0)
-    return candidates, local
+        keep = np.ones(len(samples), dtype=bool)
+        keep[best_indices] = False
+        samples, normals, views = samples[keep], normals[keep], views[keep]
+    return found
 
 
 def _measured_plan(points, bases):
@@ -288,7 +348,7 @@ def _floorplan_svg(segments, local, measured):
         a, b = map(position, (segment["start_metres"], segment["end_metres"]))
         lines.append(f'<line x1="{a[0]:.2f}" y1="{a[1]:.2f}" x2="{b[0]:.2f}" y2="{b[1]:.2f}"/>')
     status = "Open model-inferred vertical surface segments" if segments else "No supported vertical-plane segments"
-    measured_label = "Blue dots: independent phone measurements" if len(measured) else "Independent phone measurements unavailable"
+    measured_label = "Blue dots: recorded depth reference" if len(measured) else "Recorded depth reference unavailable"
     scale_metres = max((length for length in (.1, .25, .5, 1, 2, 5, 10, 25, 50) if length * scale <= 180), default=.1)
     return (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 720" role="img">'
@@ -316,7 +376,7 @@ def build_dense_surfaces(npz_path, frames_path, output_dir, settings=None, *, an
     depth, confidence, ext, k = _parameters(npz_path)
     frames = _read_frames(frames_path, len(depth))
     stride = _grid_stride(depth.shape)
-    patches, textures, per_frame = [], [], []
+    patches, textures, per_frame, camera_positions = [], [], [], []
     for index, frame in enumerate(frames):
         jpeg, calibration = _native_photo(frame, frames_path.parent, ext[index])
         patch, counts = _frame_mesh(depth[index], confidence[index], ext[index], k[index], calibration, stride, settings)
@@ -326,14 +386,16 @@ def build_dense_surfaces(npz_path, frames_path, output_dir, settings=None, *, an
             continue
         patches.append({**patch, "sequence": sequence, "texture": f"texture-{sequence}.jpg"})
         textures.append(jpeg)
+        camera_positions.append(frame["pose"][:3])
     vertices = sum(len(patch["vertices"])//3 for patch in patches)
     triangles = sum(len(patch["triangles"])//3 for patch in patches)
     if vertices > MAX_VERTICES or triangles > MAX_TRIANGLES:
         raise ValueError("Dense model exceeds the mesh output limits")
     cloud = np.array([value for patch in patches for value in patch["vertices"]]).reshape(-1, 3)
-    segments, local = _vertical_candidates(cloud, bases, settings)
+    segments = _vertical_candidates(patches, camera_positions, bases, settings)
+    local = cloud @ bases
     plan = {"geometry_source": SOURCE, "segments": segments, "anchor_up": bases[:, 2].tolist(),
-            "horizontal_axes": bases[:, :2].T.tolist(), "independent_measured_points": len(measured),
+            "horizontal_axes": bases[:, :2].T.tolist(), "recorded_depth_reference_points": len(measured),
             "unobserved_boundaries": "unknown", "floor": "unclassified", "ceiling": "unclassified"}
     report = {
         "status": "ready" if patches else "no_supported_surface", "method": "pose_conditioned_dense_inference",
