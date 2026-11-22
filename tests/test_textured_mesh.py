@@ -47,6 +47,39 @@ def rows(flat, count):
 
 
 class TexturedMeshTests(unittest.TestCase):
+    def test_obj_indices_and_materials_reference_correct_patch(self):
+        first = packet([(20, 15, 2, .9), (30, 15, 2, .9), (20, 25, 2, .9)], sequence=7)
+        second = packet([(20, 15, 2, .9), (30, 15, 2, .9), (20, 25, 2, .9)], sequence=9, rotated=True)
+        with TemporaryDirectory() as directory:
+            output = Path(directory) / "mesh"
+            build_textured_mesh([first, second], output)
+            data = json.loads((output / "mesh.json").read_text())
+            xyz, uv, faces = [], [], {}
+            material = None
+            for line in (output / "model.obj").read_text().splitlines():
+                fields = line.split()
+                if not fields:
+                    continue
+                if fields[0] == "v":
+                    xyz.append(tuple(map(float, fields[1:])))
+                elif fields[0] == "vt":
+                    uv.append(tuple(map(float, fields[1:])))
+                elif fields[0] == "usemtl":
+                    material = fields[1]
+                elif fields[0] == "f":
+                    faces.setdefault(material, []).append([tuple(map(int, part.split("/"))) for part in fields[1:]])
+            self.assertEqual(set(faces), {"packet_7", "packet_9"})
+            for part in data["patches"]:
+                expected_xyz = rows(part["vertices"], 3)
+                expected_uv = rows(part["uvs"], 2)
+                actual = faces["packet_" + str(part["sequence"])]
+                for face, local in zip(actual, rows(part["triangles"], 3), strict=True):
+                    for (vertex, texel), index in zip(face, local, strict=True):
+                        for value, expected in zip(xyz[vertex - 1], expected_xyz[index], strict=True):
+                            self.assertAlmostEqual(value, expected, places=8)
+                        for value, expected in zip(uv[texel - 1], expected_uv[index], strict=True):
+                            self.assertAlmostEqual(value, expected, places=8)
+
     def setUp(self):
         temporary = TemporaryDirectory()
         self.addCleanup(temporary.cleanup)

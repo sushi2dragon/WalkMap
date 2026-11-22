@@ -23,10 +23,13 @@ async function bounded(response, maximum, type) {
 }
 
 export class MeshPanel {
-  constructor(request, cloud) {
+  constructor(request, cloud, showPoints) {
     this.request = request;
     this.cloud = cloud;
-    byId("mesh-kind").addEventListener("change", () => this.reset(this.id));
+    byId("mesh-kind").addEventListener("change", () => {
+      this.reset(this.id);
+      showPoints();
+    });
     byId("mesh-build").addEventListener("click", () => this.action());
     byId("mesh-download").addEventListener("click", () => this.download());
     this.reset("");

@@ -13,11 +13,25 @@ AVAILABLE = all(importlib.util.find_spec(name) for name in ("cv2", "numpy", "sci
 if AVAILABLE:
     import numpy as np
 
-    from experiments.known_pose_stereo import camera_model, read_sample, solve_pair
+    from experiments.known_pose_stereo import camera_model, read_sample, solve_pair, fit_track
 
 
 @unittest.skipUnless(AVAILABLE, "Install experiment dependencies for video geometry tests")
 class VideoGeometryTests(unittest.TestCase):
+    def test_multiview_fit_checks_the_third_observation(self):
+        frames = []
+        for x, y in ((0, 0), (.12, 0), (.04, .10)):
+            frame = camera_model([x, y, 0, 0, 0, 0, 1], [400, 400, 320, 240])
+            frame["xy"] = np.array([[320 + 400 * (.1 - x) / 2, 240 - 400 * (.05 - y) / 2]])
+            frame["rgb"] = np.zeros((480, 640, 3), dtype=np.uint8)
+            frames.append(frame)
+        members = [(0, 0), (1, 0), (2, 0)]
+        result = fit_track(frames, members)
+        self.assertIsNotNone(result)
+        np.testing.assert_allclose(result[0], [.1, .05, -2], atol=1e-9)
+        frames[2]["xy"] += [0, 30]
+        self.assertIsNone(fit_track(frames, members))
+
     def test_nonidentity_pose_triangulates_known_point_and_rejects_mismatch(self):
         theta = math.radians(12)
         center = (.1, .2, .3)

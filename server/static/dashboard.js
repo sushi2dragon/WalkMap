@@ -31,7 +31,7 @@ const playback = new Playback(
   },
   (pose) => cloud?.setPose(pose),
 );
-const mesh = new MeshPanel(request, cloud);
+const mesh = new MeshPanel(request, cloud, () => showCloud(false));
 
 async function request(path, options = {}, token = state.token) {
   const headers = new Headers(options.headers);
